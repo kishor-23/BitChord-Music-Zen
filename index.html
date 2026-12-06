@@ -14,13 +14,13 @@
   <meta property="og:description" content="A calm, distraction-free desktop music experience powered by YouTube Music. Open-source under GPL-3.0.">
   <meta property="og:url" content="https://kishor-23.github.io/BitChord-Music-Zen/">
 
-  <!-- Inline SVG Favicon -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230e0f13'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%23C8505A' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='10' fill='none' stroke='%23ecebe6' stroke-opacity='0.5' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='3.5' fill='%23ecebe6'/%3E%3C/svg%3E">
+  <!-- Inline SVG Favicon (BitChord logo) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='512' y1='0' x2='512' y2='1024' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%234A8FE7'/%3E%3Cstop offset='1' stop-color='%23255EB8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1024' height='1024' rx='180' fill='url(%23g)'/%3E%3Cpath d='M142.673 587.458C156.137 564.68 185.634 557.171 208.339 570.696H208.363C373.538 668.803 646.056 677.824 803.759 629.96C829.083 622.28 855.863 636.576 863.537 661.9C871.211 687.236 856.927 713.999 831.585 721.698C650.553 776.654 349.61 766.036 159.441 653.143C136.614 639.624 129.148 610.206 142.673 587.458ZM213.749 425.386C225.316 406.567 249.917 400.631 268.705 412.198C406.463 496.89 616.454 521.412 779.396 471.951C800.527 465.569 822.846 477.478 829.26 498.574C835.624 519.705 823.709 541.982 802.614 548.408C616.491 604.882 385.105 577.526 226.906 480.312C208.118 468.745 202.183 444.15 213.749 425.386ZM276.478 285.823C285.657 270.768 305.363 265.994 320.418 275.235C440.747 348.734 592.225 365.381 770.619 324.622C787.81 320.706 804.946 331.476 808.862 348.673C812.797 365.87 802.069 383.005 784.836 386.922C589.612 431.542 422.154 412.32 287.064 329.763C272.01 320.522 267.237 300.877 276.478 285.823Z' fill='white'/%3E%3C/svg%3E">
 
-  <!-- Google Fonts: Fraunces (headings) & Inter (body) -->
+  <!-- Google Fonts: Plus Jakarta Sans (headings), Inter (body), JetBrains Mono (code) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
 
   <script>
     (function () {
@@ -47,12 +47,12 @@
       --text: #ecebe6;
       --text-muted: #b0b1ba;
       --text-dim: #848694;
-      --accent: #C8505A;
-      --accent-btn: #B63E48;
-      --accent-btn-hover: #A3343E;
-      --accent-text: #E58A92;
-      --accent-tint: rgba(200, 80, 90, 0.16);
-      --accent-border: rgba(200, 80, 90, 0.42);
+      --accent: #4A8FE7;
+      --accent-btn: #2E6FD1;
+      --accent-btn-hover: #255EB8;
+      --accent-text: #7EB6FF;
+      --accent-tint: rgba(74, 143, 231, 0.15);
+      --accent-border: rgba(74, 143, 231, 0.42);
       --shadow-glass: 0 24px 64px -20px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       --shadow-soft: 0 12px 32px -12px rgba(0, 0, 0, 0.45);
       --code-bg: rgba(8, 9, 12, 0.72);
@@ -61,9 +61,9 @@
       --danger-soft: rgba(208, 162, 102, 0.14);
       --danger-text: #d8b27c;
       --nav-bg: rgba(14, 15, 19, 0.72);
-      --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+      --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Consolas, monospace;
+      --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Consolas, monospace;
       --radius-card: 24px;
       --radius-lg: 28px;
       --radius-pill: 999px;
@@ -83,12 +83,12 @@
         --text: #17181d;
         --text-muted: #4b4e5a;
         --text-dim: #666977;
-        --accent: #C8505A;
-        --accent-btn: #B63E48;
-        --accent-btn-hover: #9E2F39;
-        --accent-text: #9E2F39;
-        --accent-tint: rgba(200, 80, 90, 0.12);
-        --accent-border: rgba(182, 62, 72, 0.42);
+        --accent: #4A8FE7;
+        --accent-btn: #2E6FD1;
+        --accent-btn-hover: #1E56A8;
+        --accent-text: #1E56A8;
+        --accent-tint: rgba(46, 111, 209, 0.12);
+        --accent-border: rgba(46, 111, 209, 0.42);
         --shadow-glass: 0 24px 60px -24px rgba(24, 28, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.8);
         --shadow-soft: 0 10px 28px -12px rgba(24, 28, 42, 0.12);
         --code-bg: rgba(235, 233, 225, 0.85);
@@ -112,12 +112,12 @@
       --text: #17181d;
       --text-muted: #4b4e5a;
       --text-dim: #666977;
-      --accent: #C8505A;
-      --accent-btn: #B63E48;
-      --accent-btn-hover: #9E2F39;
-      --accent-text: #9E2F39;
-      --accent-tint: rgba(200, 80, 90, 0.12);
-      --accent-border: rgba(182, 62, 72, 0.42);
+      --accent: #4A8FE7;
+      --accent-btn: #2E6FD1;
+      --accent-btn-hover: #1E56A8;
+      --accent-text: #1E56A8;
+      --accent-tint: rgba(46, 111, 209, 0.12);
+      --accent-border: rgba(46, 111, 209, 0.42);
       --shadow-glass: 0 24px 60px -24px rgba(24, 28, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.8);
       --shadow-soft: 0 10px 28px -12px rgba(24, 28, 42, 0.12);
       --code-bg: rgba(235, 233, 225, 0.85);
@@ -206,21 +206,21 @@
     }
 
     h1, h2, h3 {
-      font-family: var(--font-serif);
-      font-weight: 500;
-      letter-spacing: -0.02em;
+      font-family: var(--font-display);
+      font-weight: 600;
+      letter-spacing: -0.03em;
       line-height: 1.12;
       margin: 0;
     }
 
     h1 {
-      font-size: clamp(2.4rem, 6vw, 4.35rem);
-      font-variation-settings: "opsz" 72;
+      font-size: clamp(2.4rem, 6vw, 4.25rem);
+      font-weight: 700;
+      letter-spacing: -0.035em;
     }
 
     h2 {
-      font-size: clamp(1.85rem, 3.8vw, 2.75rem);
-      font-variation-settings: "opsz" 48;
+      font-size: clamp(1.85rem, 3.8vw, 2.7rem);
       margin-bottom: 14px;
     }
 
@@ -293,11 +293,10 @@
     }
 
     .brand-tag {
-      font-family: var(--font-serif);
-      font-weight: 400;
-      font-style: italic;
+      font-family: var(--font-display);
+      font-weight: 500;
       color: var(--accent-text);
-      font-size: 0.95rem;
+      font-size: 0.92rem;
     }
 
     .nav-right {
@@ -419,9 +418,9 @@
       height: 520px;
       border-radius: 50%;
       background:
-        radial-gradient(circle at 28% 38%, rgba(200, 80, 90, 0.4), transparent 55%),
-        radial-gradient(circle at 72% 35%, rgba(168, 92, 74, 0.3), transparent 52%),
-        radial-gradient(circle at 52% 72%, rgba(132, 68, 92, 0.28), transparent 56%);
+        radial-gradient(circle at 28% 38%, rgba(74, 143, 231, 0.42), transparent 55%),
+        radial-gradient(circle at 72% 35%, rgba(62, 118, 184, 0.32), transparent 52%),
+        radial-gradient(circle at 52% 72%, rgba(56, 152, 178, 0.28), transparent 56%);
       filter: blur(82px);
       opacity: 0.72;
       will-change: transform;
@@ -485,7 +484,7 @@
       background: var(--accent-btn);
       color: #ffffff;
       border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 12px 28px -12px rgba(200, 80, 90, 0.65);
+      box-shadow: 0 12px 28px -12px rgba(74, 143, 231, 0.65);
     }
 
     .btn-primary:hover {
@@ -560,9 +559,9 @@
       overflow: hidden;
       border: 1px solid var(--border-strong);
       background:
-        radial-gradient(circle at 25% 22%, rgba(230, 168, 128, 0.68), transparent 52%),
-        radial-gradient(circle at 78% 72%, rgba(200, 80, 90, 0.88), transparent 60%),
-        linear-gradient(145deg, #2b181d 0%, #582832 48%, #1a1216 100%);
+        radial-gradient(circle at 25% 22%, rgba(132, 194, 245, 0.65), transparent 52%),
+        radial-gradient(circle at 78% 72%, rgba(58, 124, 214, 0.88), transparent 60%),
+        linear-gradient(145deg, #131d2e 0%, #24436e 48%, #101520 100%);
       box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.7);
       display: grid;
       place-items: center;
@@ -609,9 +608,10 @@
     }
 
     .track-title {
-      font-family: var(--font-serif);
+      font-family: var(--font-display);
       font-size: clamp(1.35rem, 2.5vw, 1.85rem);
-      font-weight: 500;
+      font-weight: 600;
+      letter-spacing: -0.025em;
       line-height: 1.2;
     }
 
@@ -638,7 +638,7 @@
       width: 44%;
       height: 100%;
       border-radius: inherit;
-      background: linear-gradient(90deg, var(--accent), #e58a92);
+      background: linear-gradient(90deg, var(--accent), #8ec2ff);
     }
 
     .progress-times {
@@ -1420,11 +1420,15 @@
   <header class="site-header">
     <nav class="container nav-bar" aria-label="Primary">
       <a class="brand" href="#top">
-        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <rect width="32" height="32" rx="9" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.16"/>
-          <circle cx="16" cy="16" r="9.5" stroke="#C8505A" stroke-width="2"/>
-          <circle cx="16" cy="16" r="4.5" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.5"/>
-          <circle cx="16" cy="16" r="1.7" fill="currentColor"/>
+        <svg class="brand-mark" viewBox="0 0 1024 1024" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="bitchord-logo-grad" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#4A8FE7"/>
+              <stop offset="1" stop-color="#255EB8"/>
+            </linearGradient>
+          </defs>
+          <rect width="1024" height="1024" rx="180" fill="url(#bitchord-logo-grad)"/>
+          <path d="M142.673 587.458C156.137 564.68 185.634 557.171 208.339 570.696H208.363C373.538 668.803 646.056 677.824 803.759 629.96C829.083 622.28 855.863 636.576 863.537 661.9C871.211 687.236 856.927 713.999 831.585 721.698C650.553 776.654 349.61 766.036 159.441 653.143C136.614 639.624 129.148 610.206 142.673 587.458ZM213.749 425.386C225.316 406.567 249.917 400.631 268.705 412.198C406.463 496.89 616.454 521.412 779.396 471.951C800.527 465.569 822.846 477.478 829.26 498.574C835.624 519.705 823.709 541.982 802.614 548.408C616.491 604.882 385.105 577.526 226.906 480.312C208.118 468.745 202.183 444.15 213.749 425.386ZM276.478 285.823C285.657 270.768 305.363 265.994 320.418 275.235C440.747 348.734 592.225 365.381 770.619 324.622C787.81 320.706 804.946 331.476 808.862 348.673C812.797 365.87 802.069 383.005 784.836 386.922C589.612 431.542 422.154 412.32 287.064 329.763C272.01 320.522 267.237 300.877 276.478 285.823Z" fill="white"/>
         </svg>
         <span>BitChord</span>
         <span class="brand-tag">Music Zen</span>
@@ -1491,7 +1495,9 @@
         <div class="glass-card player-mockup reveal" role="region" aria-label="BitChord Music Zen desktop player preview">
           <div class="window-titlebar">
             <div class="window-title-left">
-              <span class="window-dot" aria-hidden="true"></span>
+              <svg width="16" height="11" viewBox="0 0 730 484" fill="none" aria-hidden="true">
+                <path d="M6.73729 316.937C20.201 294.159 49.6986 286.649 72.4033 300.174H72.4277C237.603 398.282 510.121 407.302 667.823 359.439C693.147 351.759 719.927 366.055 727.602 391.378C735.276 416.715 720.992 443.477 695.649 451.176C514.618 506.132 213.674 495.514 23.5058 382.622C0.678772 369.103 -6.78757 339.685 6.73729 316.937ZM77.8135 154.865C89.38 136.046 113.982 130.11 132.77 141.676C270.528 226.369 480.519 250.891 643.46 201.43C664.592 195.047 686.911 206.957 693.324 228.052C699.689 249.184 687.774 271.46 666.679 277.886C480.555 334.36 249.169 307.004 90.9707 209.79C72.1827 198.224 66.247 173.628 77.8135 154.865ZM140.542 15.3012C149.722 0.246392 169.428 -4.52761 184.482 4.71335C304.811 78.2128 456.29 94.8593 634.684 54.101C651.874 50.1843 669.01 60.9551 672.927 78.1518C676.862 95.3486 666.134 112.484 648.9 116.401C453.677 161.021 286.219 141.799 151.129 59.2417C136.074 50.0006 131.301 30.3561 140.542 15.3012Z" fill="#4A8FE7"/>
+              </svg>
               <span>BitChord Music Zen</span>
             </div>
             <div class="win-controls" aria-hidden="true">
