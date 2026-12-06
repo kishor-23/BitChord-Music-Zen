@@ -15,7 +15,7 @@
   <meta property="og:url" content="https://kishor-23.github.io/BitChord-Music-Zen/">
 
   <!-- Inline SVG Favicon (BitChord logo) -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='512' y1='0' x2='512' y2='1024' gradientUnits='userSpaceOnUse'%3E%3Cstop stop-color='%234A8FE7'/%3E%3Cstop offset='1' stop-color='%23255EB8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1024' height='1024' rx='180' fill='url(%23g)'/%3E%3Cpath d='M142.673 587.458C156.137 564.68 185.634 557.171 208.339 570.696H208.363C373.538 668.803 646.056 677.824 803.759 629.96C829.083 622.28 855.863 636.576 863.537 661.9C871.211 687.236 856.927 713.999 831.585 721.698C650.553 776.654 349.61 766.036 159.441 653.143C136.614 639.624 129.148 610.206 142.673 587.458ZM213.749 425.386C225.316 406.567 249.917 400.631 268.705 412.198C406.463 496.89 616.454 521.412 779.396 471.951C800.527 465.569 822.846 477.478 829.26 498.574C835.624 519.705 823.709 541.982 802.614 548.408C616.491 604.882 385.105 577.526 226.906 480.312C208.118 468.745 202.183 444.15 213.749 425.386ZM276.478 285.823C285.657 270.768 305.363 265.994 320.418 275.235C440.747 348.734 592.225 365.381 770.619 324.622C787.81 320.706 804.946 331.476 808.862 348.673C812.797 365.87 802.069 383.005 784.836 386.922C589.612 431.542 422.154 412.32 287.064 329.763C272.01 320.522 267.237 300.877 276.478 285.823Z' fill='white'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect width='1024' height='1024' rx='180' fill='%23000000'/%3E%3Cpath d='M142.673 587.458C156.137 564.68 185.634 557.171 208.339 570.696H208.363C373.538 668.803 646.056 677.824 803.759 629.96C829.083 622.28 855.863 636.576 863.537 661.9C871.211 687.236 856.927 713.999 831.585 721.698C650.553 776.654 349.61 766.036 159.441 653.143C136.614 639.624 129.148 610.206 142.673 587.458ZM213.749 425.386C225.316 406.567 249.917 400.631 268.705 412.198C406.463 496.89 616.454 521.412 779.396 471.951C800.527 465.569 822.846 477.478 829.26 498.574C835.624 519.705 823.709 541.982 802.614 548.408C616.491 604.882 385.105 577.526 226.906 480.312C208.118 468.745 202.183 444.15 213.749 425.386ZM276.478 285.823C285.657 270.768 305.363 265.994 320.418 275.235C440.747 348.734 592.225 365.381 770.619 324.622C787.81 320.706 804.946 331.476 808.862 348.673C812.797 365.87 802.069 383.005 784.836 386.922C589.612 431.542 422.154 412.32 287.064 329.763C272.01 320.522 267.237 300.877 276.478 285.823Z' fill='white'/%3E%3C/svg%3E">
 
   <!-- Google Fonts: Plus Jakarta Sans (headings), Inter (body), JetBrains Mono (code) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -159,6 +159,10 @@
       background: none;
       border: none;
       cursor: pointer;
+    }
+
+    [hidden] {
+      display: none !important;
     }
 
     :focus-visible {
@@ -628,17 +632,19 @@
     }
 
     .progress-track {
-      height: 5px;
+      height: 6px;
       border-radius: var(--radius-pill);
       background: var(--border);
       overflow: hidden;
+      cursor: pointer;
     }
 
     .progress-fill {
-      width: 44%;
+      width: 0%;
       height: 100%;
       border-radius: inherit;
       background: linear-gradient(90deg, var(--accent), #8ec2ff);
+      transition: width 0.15s linear;
     }
 
     .progress-times {
@@ -677,11 +683,37 @@
     .ctrl-play {
       width: 44px;
       height: 44px;
+      padding: 0;
+      line-height: 0;
       border-radius: 50%;
-      display: grid;
-      place-items: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       background: var(--text);
       color: var(--bg);
+      transition: transform 0.16s ease, opacity 0.16s ease;
+    }
+
+    #icon-play {
+      transform: translateX(1px);
+    }
+
+    .ctrl-play:hover {
+      transform: scale(1.05);
+    }
+
+    .ctrl-play:active {
+      transform: scale(0.97);
+    }
+
+    .load-audio-btn {
+      transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .load-audio-btn:hover {
+      color: var(--text);
+      border-color: var(--accent-border);
+      background: var(--accent-tint);
     }
 
     .mini-lyrics {
@@ -1421,13 +1453,7 @@
     <nav class="container nav-bar" aria-label="Primary">
       <a class="brand" href="#top">
         <svg class="brand-mark" viewBox="0 0 1024 1024" fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="bitchord-logo-grad" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#4A8FE7"/>
-              <stop offset="1" stop-color="#255EB8"/>
-            </linearGradient>
-          </defs>
-          <rect width="1024" height="1024" rx="180" fill="url(#bitchord-logo-grad)"/>
+          <rect x="14" y="14" width="996" height="996" rx="180" fill="#000000" stroke="rgba(255, 255, 255, 0.16)" stroke-width="28"/>
           <path d="M142.673 587.458C156.137 564.68 185.634 557.171 208.339 570.696H208.363C373.538 668.803 646.056 677.824 803.759 629.96C829.083 622.28 855.863 636.576 863.537 661.9C871.211 687.236 856.927 713.999 831.585 721.698C650.553 776.654 349.61 766.036 159.441 653.143C136.614 639.624 129.148 610.206 142.673 587.458ZM213.749 425.386C225.316 406.567 249.917 400.631 268.705 412.198C406.463 496.89 616.454 521.412 779.396 471.951C800.527 465.569 822.846 477.478 829.26 498.574C835.624 519.705 823.709 541.982 802.614 548.408C616.491 604.882 385.105 577.526 226.906 480.312C208.118 468.745 202.183 444.15 213.749 425.386ZM276.478 285.823C285.657 270.768 305.363 265.994 320.418 275.235C440.747 348.734 592.225 365.381 770.619 324.622C787.81 320.706 804.946 331.476 808.862 348.673C812.797 365.87 802.069 383.005 784.836 386.922C589.612 431.542 422.154 412.32 287.064 329.763C272.01 320.522 267.237 300.877 276.478 285.823Z" fill="white"/>
         </svg>
         <span>BitChord</span>
@@ -1496,7 +1522,7 @@
           <div class="window-titlebar">
             <div class="window-title-left">
               <svg width="16" height="11" viewBox="0 0 730 484" fill="none" aria-hidden="true">
-                <path d="M6.73729 316.937C20.201 294.159 49.6986 286.649 72.4033 300.174H72.4277C237.603 398.282 510.121 407.302 667.823 359.439C693.147 351.759 719.927 366.055 727.602 391.378C735.276 416.715 720.992 443.477 695.649 451.176C514.618 506.132 213.674 495.514 23.5058 382.622C0.678772 369.103 -6.78757 339.685 6.73729 316.937ZM77.8135 154.865C89.38 136.046 113.982 130.11 132.77 141.676C270.528 226.369 480.519 250.891 643.46 201.43C664.592 195.047 686.911 206.957 693.324 228.052C699.689 249.184 687.774 271.46 666.679 277.886C480.555 334.36 249.169 307.004 90.9707 209.79C72.1827 198.224 66.247 173.628 77.8135 154.865ZM140.542 15.3012C149.722 0.246392 169.428 -4.52761 184.482 4.71335C304.811 78.2128 456.29 94.8593 634.684 54.101C651.874 50.1843 669.01 60.9551 672.927 78.1518C676.862 95.3486 666.134 112.484 648.9 116.401C453.677 161.021 286.219 141.799 151.129 59.2417C136.074 50.0006 131.301 30.3561 140.542 15.3012Z" fill="#4A8FE7"/>
+                <path d="M6.73729 316.937C20.201 294.159 49.6986 286.649 72.4033 300.174H72.4277C237.603 398.282 510.121 407.302 667.823 359.439C693.147 351.759 719.927 366.055 727.602 391.378C735.276 416.715 720.992 443.477 695.649 451.176C514.618 506.132 213.674 495.514 23.5058 382.622C0.678772 369.103 -6.78757 339.685 6.73729 316.937ZM77.8135 154.865C89.38 136.046 113.982 130.11 132.77 141.676C270.528 226.369 480.519 250.891 643.46 201.43C664.592 195.047 686.911 206.957 693.324 228.052C699.689 249.184 687.774 271.46 666.679 277.886C480.555 334.36 249.169 307.004 90.9707 209.79C72.1827 198.224 66.247 173.628 77.8135 154.865ZM140.542 15.3012C149.722 0.246392 169.428 -4.52761 184.482 4.71335C304.811 78.2128 456.29 94.8593 634.684 54.101C651.874 50.1843 669.01 60.9551 672.927 78.1518C676.862 95.3486 666.134 112.484 648.9 116.401C453.677 161.021 286.219 141.799 151.129 59.2417C136.074 50.0006 131.301 30.3561 140.542 15.3012Z" fill="currentColor"/>
               </svg>
               <span>BitChord Music Zen</span>
             </div>
@@ -1515,47 +1541,45 @@
             </div>
 
             <div class="player-meta">
-              <span class="player-status">Now Playing · Zen Mode</span>
+              <span class="player-status" id="player-status">Ready · Zen Mode</span>
               <div>
-                <div class="track-title">Midnight Monsoon (Studio Version)</div>
-                <div class="track-artist">Aarav &amp; The Evening Strings · Tamil Acoustic Sessions</div>
+                <div class="track-title" id="player-track-title">Ennamo Yeadho</div>
+                <div class="track-artist" id="player-track-artist">Harris Jayaraj · Ko (Tamil)</div>
               </div>
 
               <div class="progress-wrap">
-                <div class="progress-track" aria-hidden="true">
-                  <div class="progress-fill"></div>
+                <div class="progress-track" id="player-progress-track" role="slider" tabindex="0" aria-label="Playback progress" aria-valuemin="0" aria-valuemax="262" aria-valuenow="0">
+                  <div class="progress-fill" id="player-progress-fill"></div>
                 </div>
                 <div class="progress-times">
-                  <span>1:44</span>
-                  <span>3:58</span>
+                  <span id="player-time-current">0:00</span>
+                  <span id="player-time-total">4:22</span>
                 </div>
               </div>
 
               <div class="player-controls-row">
-                <div class="transport-group" aria-hidden="true">
-                  <span class="ctrl-ghost">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
-                  </span>
-                  <span class="ctrl-ghost">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-                  </span>
-                  <span class="ctrl-play">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                  </span>
-                  <span class="ctrl-ghost">
+                <div class="transport-group">
+                  <button class="ctrl-ghost" id="player-restart-btn" type="button" aria-label="Restart track">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+                  </button>
+                  <button class="ctrl-play" id="player-play-btn" type="button" aria-label="Play Ennamo Yeadho" aria-pressed="false">
+                    <svg id="icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                    <svg id="icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+                  </button>
+                  <span class="ctrl-ghost" aria-hidden="true">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
                   </span>
-                  <span class="ctrl-ghost">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                  </span>
                 </div>
-                <span class="pill-mini">PiP · Synced Lyrics · EQ Warm</span>
+                <button class="pill-mini load-audio-btn" id="load-audio-btn" type="button">Load local audio</button>
               </div>
 
               <div class="mini-lyrics">
-                <div class="mini-lyrics-active">Rain settles softly along the quiet street…</div>
-                <div class="mini-lyrics-next">Every chord lingers in the evening air</div>
+                <div class="mini-lyrics-active" id="player-lyrics-line">Ennamo Yeadho · Harris Jayaraj, Aalap Raju, Prashanthini</div>
+                <div class="mini-lyrics-next" id="player-lyrics-sub">Press Play to listen, or load another local audio file</div>
               </div>
+
+              <audio id="zen-audio" preload="metadata" src="./sample%20Music/Harris%20Jayaraj%20-%20Ennamo%20Yeadho.webm"></audio>
+              <input id="audio-file-input" type="file" accept="audio/*" class="sr-only">
             </div>
           </div>
         </div>
@@ -2321,6 +2345,373 @@ $env:Path = "$env:JAVA_HOME\bin;" + $env:Path
           }
         });
       });
+
+      /* Hero Audio Player (local MP3 or Web Audio ambient preview) */
+      var audioEl = document.getElementById('zen-audio');
+      var fileInput = document.getElementById('audio-file-input');
+      var loadAudioBtn = document.getElementById('load-audio-btn');
+      var playBtn = document.getElementById('player-play-btn');
+      var restartBtn = document.getElementById('player-restart-btn');
+      var iconPlay = document.getElementById('icon-play');
+      var iconPause = document.getElementById('icon-pause');
+      var statusEl = document.getElementById('player-status');
+      var progressTrack = document.getElementById('player-progress-track');
+      var progressFill = document.getElementById('player-progress-fill');
+      var timeCurrentEl = document.getElementById('player-time-current');
+      var timeTotalEl = document.getElementById('player-time-total');
+      var trackTitleEl = document.getElementById('player-track-title');
+      var trackArtistEl = document.getElementById('player-track-artist');
+      var lyricsLineEl = document.getElementById('player-lyrics-line');
+      var lyricsSubEl = document.getElementById('player-lyrics-sub');
+
+      if (audioEl && playBtn) {
+        var useSynth = false;
+        var synthPlaying = false;
+        var synthDuration = 262;
+        var synthTime = 0;
+        var synthTimer = null;
+        var audioCtx = null;
+        var masterGain = null;
+        var chordTimer = null;
+        var activeOscs = [];
+        var currentTrackTitle = 'Ennamo Yeadho';
+        var currentObjectUrl = null;
+
+        function formatTime(sec) {
+          var s = Math.max(0, Math.floor(sec || 0));
+          var m = Math.floor(s / 60);
+          var rem = s % 60;
+          return m + ':' + (rem < 10 ? '0' : '') + rem;
+        }
+
+        function updateProgressUI(current, total) {
+          var safeTotal = total > 0 ? total : synthDuration;
+          var pct = Math.min(100, Math.max(0, (current / safeTotal) * 100));
+          progressFill.style.width = pct.toFixed(2) + '%';
+          timeCurrentEl.textContent = formatTime(current);
+          timeTotalEl.textContent = formatTime(safeTotal);
+          progressTrack.setAttribute('aria-valuemax', String(Math.floor(safeTotal)));
+          progressTrack.setAttribute('aria-valuenow', String(Math.floor(current)));
+        }
+
+        function setPlayingUI(playing, modeLabel) {
+          if (playing) {
+            iconPlay.setAttribute('hidden', '');
+            iconPause.removeAttribute('hidden');
+          } else {
+            iconPlay.removeAttribute('hidden');
+            iconPause.setAttribute('hidden', '');
+          }
+          playBtn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+          playBtn.setAttribute('aria-label', (playing ? 'Pause ' : 'Play ') + currentTrackTitle);
+          statusEl.textContent = playing ? modeLabel : 'Paused · Zen Mode';
+        }
+
+        function stopSynthNodes() {
+          if (chordTimer) {
+            window.clearInterval(chordTimer);
+            chordTimer = null;
+          }
+          if (synthTimer) {
+            window.clearInterval(synthTimer);
+            synthTimer = null;
+          }
+          activeOscs.forEach(function (osc) {
+            try { osc.stop(); } catch (e) {}
+          });
+          activeOscs = [];
+          if (masterGain && audioCtx) {
+            try {
+              masterGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
+            } catch (e) {}
+          }
+        }
+
+        function startSynthPad() {
+          var AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!audioCtx) audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          stopSynthNodes();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+          masterGain.gain.linearRampToValueAtTime(0.11, audioCtx.currentTime + 0.5);
+
+          var filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 920;
+          masterGain.connect(filter);
+          filter.connect(audioCtx.destination);
+
+          var chords = [
+            [261.63, 329.63, 392.00, 493.88], // Cmaj7
+            [220.00, 261.63, 329.63, 392.00], // Am7
+            [174.61, 220.00, 261.63, 329.63], // Fmaj7
+            [196.00, 246.94, 293.66, 392.00]  // G6
+          ];
+          var chordIdx = 0;
+
+          function triggerChord() {
+            activeOscs.forEach(function (o) { try { o.stop(); } catch (e) {} });
+            activeOscs = [];
+            var freqs = chords[chordIdx % chords.length];
+            chordIdx++;
+            freqs.forEach(function (f, idx) {
+              var osc = audioCtx.createOscillator();
+              var noteGain = audioCtx.createGain();
+              osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+              osc.frequency.setValueAtTime(f, audioCtx.currentTime);
+              noteGain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+              noteGain.gain.linearRampToValueAtTime(0.22, audioCtx.currentTime + 0.4);
+              noteGain.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime + 2.8);
+              osc.connect(noteGain);
+              noteGain.connect(masterGain);
+              osc.start();
+              activeOscs.push(osc);
+            });
+          }
+
+          triggerChord();
+          chordTimer = window.setInterval(triggerChord, 2800);
+          synthTimer = window.setInterval(function () {
+            synthTime = (synthTime + 0.25) % synthDuration;
+            updateProgressUI(synthTime, synthDuration);
+          }, 250);
+        }
+
+        audioEl.addEventListener('error', function () {
+          useSynth = true;
+        });
+
+        audioEl.addEventListener('loadedmetadata', function () {
+          useSynth = false;
+          updateProgressUI(audioEl.currentTime, audioEl.duration);
+          lyricsSubEl.textContent = 'Local audio loaded — press Play to listen';
+        });
+
+        audioEl.addEventListener('timeupdate', function () {
+          if (!useSynth) updateProgressUI(audioEl.currentTime, audioEl.duration);
+        });
+
+        audioEl.addEventListener('play', function () {
+          if (!useSynth) setPlayingUI(true, 'Now Playing · Zen Mode');
+        });
+
+        audioEl.addEventListener('pause', function () {
+          if (!useSynth && !audioEl.ended) setPlayingUI(false, 'Paused · Zen Mode');
+        });
+
+        audioEl.addEventListener('ended', function () {
+          setPlayingUI(false, 'Ready · Zen Mode');
+        });
+
+        playBtn.addEventListener('click', function () {
+          if (useSynth) {
+            if (synthPlaying) {
+              synthPlaying = false;
+              stopSynthNodes();
+              setPlayingUI(false, 'Paused · Zen Mode');
+            } else {
+              synthPlaying = true;
+              startSynthPad();
+              setPlayingUI(true, 'Playing · Ambient Preview');
+              lyricsSubEl.textContent = 'Playing ambient synth preview (load ennamo-yeadho.mp3 for the track)';
+            }
+            return;
+          }
+
+          if (audioEl.paused) {
+            var p = audioEl.play();
+            if (p && p.then) {
+              p.then(function () {
+                setPlayingUI(true, 'Now Playing · Zen Mode');
+              }).catch(function () {
+                useSynth = true;
+                synthPlaying = true;
+                startSynthPad();
+                setPlayingUI(true, 'Playing · Ambient Preview');
+                lyricsSubEl.textContent = 'Playing ambient synth preview (load ennamo-yeadho.mp3 for the track)';
+              });
+            }
+          } else {
+            audioEl.pause();
+            setPlayingUI(false, 'Paused · Zen Mode');
+          }
+        });
+
+        if (restartBtn) {
+          restartBtn.addEventListener('click', function () {
+            if (useSynth) {
+              synthTime = 0;
+              updateProgressUI(0, synthDuration);
+            } else {
+              audioEl.currentTime = 0;
+              updateProgressUI(0, audioEl.duration);
+            }
+          });
+        }
+
+        function seekToRatio(ratio) {
+          var clamped = Math.min(1, Math.max(0, ratio));
+          if (useSynth) {
+            synthTime = clamped * synthDuration;
+            updateProgressUI(synthTime, synthDuration);
+          } else if (audioEl.duration) {
+            audioEl.currentTime = clamped * audioEl.duration;
+            updateProgressUI(audioEl.currentTime, audioEl.duration);
+          }
+        }
+
+        progressTrack.addEventListener('click', function (e) {
+          var rect = progressTrack.getBoundingClientRect();
+          if (rect.width > 0) seekToRatio((e.clientX - rect.left) / rect.width);
+        });
+
+        progressTrack.addEventListener('keydown', function (e) {
+          var total = useSynth ? synthDuration : (audioEl.duration || synthDuration);
+          var cur = useSynth ? synthTime : audioEl.currentTime;
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            seekToRatio((cur + 5) / total);
+          } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            seekToRatio((cur - 5) / total);
+          }
+        });
+
+        if (loadAudioBtn && fileInput) {
+          function parseFilenameMeta(filename) {
+            var extMatch = filename.match(/\.([^.]+)$/);
+            var ext = extMatch ? extMatch[1].toUpperCase() : 'AUDIO';
+            var base = filename.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+            var parts = base.split(/\s+[-\u2013\u2014]\s+/);
+            if (parts.length >= 2) {
+              return {
+                artist: parts[0].trim(),
+                title: parts.slice(1).join(' - ').trim(),
+                album: '',
+                ext: ext
+              };
+            }
+            return { artist: 'Local Audio', title: base || filename, album: '', ext: ext };
+          }
+
+          function decodeId3Text(bytes) {
+            if (!bytes || bytes.length < 2) return '';
+            var enc = bytes[0];
+            var payload = bytes.subarray(1);
+            try {
+              if (enc === 1 || enc === 2) {
+                var charset = enc === 1 ? 'utf-16' : 'utf-16be';
+                return new TextDecoder(charset).decode(payload).replace(/\0/g, '').trim();
+              }
+              if (enc === 3) {
+                return new TextDecoder('utf-8').decode(payload).replace(/\0/g, '').trim();
+              }
+              return new TextDecoder('latin1').decode(payload).replace(/\0/g, '').trim();
+            } catch (e) {
+              return '';
+            }
+          }
+
+          function readId3v2Meta(file) {
+            if (!file.slice || !window.TextDecoder) return Promise.resolve({});
+            return file.slice(0, 131072).arrayBuffer().then(function (buf) {
+              var view = new DataView(buf);
+              if (buf.byteLength < 10) return {};
+              if (view.getUint8(0) !== 0x49 || view.getUint8(1) !== 0x44 || view.getUint8(2) !== 0x33) return {};
+              var version = view.getUint8(3);
+              if (version < 3 || version > 4) return {};
+              var tagSize =
+                ((view.getUint8(6) & 0x7f) << 21) |
+                ((view.getUint8(7) & 0x7f) << 14) |
+                ((view.getUint8(8) & 0x7f) << 7) |
+                (view.getUint8(9) & 0x7f);
+              var limit = Math.min(buf.byteLength, 10 + tagSize);
+              var offset = 10;
+              var meta = {};
+              while (offset + 10 <= limit) {
+                var id = String.fromCharCode(
+                  view.getUint8(offset),
+                  view.getUint8(offset + 1),
+                  view.getUint8(offset + 2),
+                  view.getUint8(offset + 3)
+                );
+                if (!/^[A-Z0-9]{4}$/.test(id)) break;
+                var size = version === 4
+                  ? ((view.getUint8(offset + 4) & 0x7f) << 21) |
+                    ((view.getUint8(offset + 5) & 0x7f) << 14) |
+                    ((view.getUint8(offset + 6) & 0x7f) << 7) |
+                    (view.getUint8(offset + 7) & 0x7f)
+                  : view.getUint32(offset + 4);
+                if (size <= 0 || offset + 10 + size > limit) break;
+                if (id === 'TIT2' || id === 'TPE1' || id === 'TALB') {
+                  var val = decodeId3Text(new Uint8Array(buf, offset + 10, size));
+                  if (val) {
+                    if (id === 'TIT2') meta.title = val;
+                    if (id === 'TPE1') meta.artist = val;
+                    if (id === 'TALB') meta.album = val;
+                  }
+                }
+                offset += 10 + size;
+              }
+              return meta;
+            }).catch(function () { return {}; });
+          }
+
+          function applyTrackMeta(meta, filename) {
+            currentTrackTitle = meta.title || filename;
+            if (trackTitleEl) trackTitleEl.textContent = currentTrackTitle;
+            var subtitleParts = [];
+            if (meta.artist) subtitleParts.push(meta.artist);
+            if (meta.album) subtitleParts.push(meta.album);
+            else if (meta.ext) subtitleParts.push(meta.ext);
+            var artistLine = subtitleParts.join(' · ') || 'Local Audio';
+            if (trackArtistEl) trackArtistEl.textContent = artistLine;
+            if (lyricsLineEl) lyricsLineEl.textContent = currentTrackTitle + ' · ' + (meta.artist || 'Local Audio');
+            if (lyricsSubEl) lyricsSubEl.textContent = 'Loaded local file: ' + filename;
+            announce('Loaded ' + currentTrackTitle + ' by ' + (meta.artist || 'Local Audio'));
+          }
+
+          loadAudioBtn.addEventListener('click', function () {
+            fileInput.click();
+          });
+
+          fileInput.addEventListener('change', function () {
+            var file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            stopSynthNodes();
+            synthPlaying = false;
+            useSynth = false;
+            if (currentObjectUrl) {
+              try { URL.revokeObjectURL(currentObjectUrl); } catch (e) {}
+            }
+            currentObjectUrl = URL.createObjectURL(file);
+            audioEl.src = currentObjectUrl;
+            updateProgressUI(0, 0);
+
+            var fallback = parseFilenameMeta(file.name);
+            applyTrackMeta(fallback, file.name);
+            readId3v2Meta(file).then(function (tags) {
+              if (tags.title || tags.artist || tags.album) {
+                applyTrackMeta({
+                  title: tags.title || fallback.title,
+                  artist: tags.artist || fallback.artist,
+                  album: tags.album || fallback.album,
+                  ext: fallback.ext
+                }, file.name);
+              }
+            });
+
+            audioEl.play().then(function () {
+              setPlayingUI(true, 'Now Playing · Local Audio');
+            }).catch(function () {
+              setPlayingUI(false, 'Ready · Local Audio');
+            });
+          });
+        }
+      }
     })();
   </script>
 </body>
