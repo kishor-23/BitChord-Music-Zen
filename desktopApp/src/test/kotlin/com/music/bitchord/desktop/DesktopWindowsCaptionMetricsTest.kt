@@ -8,8 +8,9 @@ import kotlin.test.assertTrue
 
 class DesktopWindowsCaptionMetricsTest {
     @Test
-    fun `integrated title bar is Windows only and disabled in fullscreen`() {
+    fun `integrated title bar is Windows only and disabled in fullscreen or when native caption is unattached`() {
         assertTrue(DesktopWindowsCaptionMetrics.isIntegratedTitleBarActive(isWindows = true, isFullscreen = false))
+        assertFalse(DesktopWindowsCaptionMetrics.isIntegratedTitleBarActive(isWindows = true, isFullscreen = false, isNativeCaptionAttached = false))
         assertFalse(DesktopWindowsCaptionMetrics.isIntegratedTitleBarActive(isWindows = true, isFullscreen = true))
         assertFalse(DesktopWindowsCaptionMetrics.isIntegratedTitleBarActive(isWindows = false, isFullscreen = false))
         assertFalse(DesktopWindowsCaptionMetrics.isIntegratedTitleBarActive(isWindows = false, isFullscreen = true))
@@ -35,6 +36,7 @@ class DesktopWindowsCaptionMetricsTest {
         assertEquals(138.dp, DesktopWindowsCaptionMetrics.captionInsetEnd(isWindows = true, isFullscreen = false))
         assertEquals(172.5.dp, DesktopWindowsCaptionMetrics.captionInsetEnd(isWindows = true, isFullscreen = false, uiScalePercent = 80))
         assertEquals(0.dp, DesktopWindowsCaptionMetrics.captionInsetEnd(isWindows = true, isFullscreen = true))
+        assertEquals(0.dp, DesktopWindowsCaptionMetrics.captionInsetEnd(isWindows = true, isFullscreen = false, isNativeCaptionAttached = false))
         assertEquals(0.dp, DesktopWindowsCaptionMetrics.captionInsetEnd(isWindows = false, isFullscreen = false))
         assertEquals(
             0.dp,

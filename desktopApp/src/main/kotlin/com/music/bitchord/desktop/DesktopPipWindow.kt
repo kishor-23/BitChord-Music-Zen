@@ -19,6 +19,7 @@ import java.awt.event.HierarchyEvent
 import java.awt.event.HierarchyListener
 import java.beans.PropertyChangeListener
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import org.jetbrains.compose.resources.painterResource
 
@@ -39,6 +40,7 @@ internal fun DesktopPipWindow(
     val preferences by DesktopPipSettings.state.collectAsState()
     val reduceBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
     val reduceAnimation by DesktopAppearanceSettings.reduceAnimation.collectAsState()
+    val playAnimationTheme by DesktopPlayAnimationThemeSettings.theme.collectAsState()
     val raise by controller.raise.collectAsState()
     val appIcon by DesktopAppIconSettings.selected.collectAsState()
     var spaceHeld by remember { mutableStateOf(false) }
@@ -109,6 +111,16 @@ internal fun DesktopPipWindow(
                     }
                 }
             }
+            LaunchedEffect(native) {
+                native.background = java.awt.Color.BLACK
+                (native as? javax.swing.JFrame)?.contentPane?.background = java.awt.Color.BLACK
+                if (DesktopPlatform.isWindows) {
+                    repeat(10) {
+                        if (DesktopWindowsCaptionAppearance.applyBlackCaption(native)) return@LaunchedEffect
+                        delay(50)
+                    }
+                }
+            }
             LaunchedEffect(native, pipDensity) {
                 withFrameNanos { }
                 updatePipMinimumSize(native, pipDensity.density)
@@ -146,7 +158,7 @@ internal fun DesktopPipWindow(
                         onPin = { DesktopPipSettings.update { it.copy(pinned = !it.pinned) } },
                         onLyrics = { DesktopPipSettings.update { it.copy(lyrics = !it.lyrics) } },
                         onPlayPause = onPlayPause, onPrevious = onPrevious, onNext = onNext, onSeek = onSeek,
-                        pinSupported = pinSupported)
+                        pinSupported = pinSupported, playAnimationTheme = playAnimationTheme)
                     else Box(Modifier.fillMaxSize())
                 }
             }

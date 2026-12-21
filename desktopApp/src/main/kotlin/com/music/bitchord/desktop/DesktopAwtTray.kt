@@ -50,12 +50,22 @@ internal object DesktopAwtTray {
     }
 
     fun stop() {
-        EventQueue.invokeLater {
-            synchronized(lock) {
-                val current = icon ?: return@invokeLater
-                runCatching { SystemTray.getSystemTray().remove(current) }
-                icon = null
-            }
+        EventQueue.invokeLater(::removeTrayIcon)
+    }
+
+    fun stopNow() {
+        if (EventQueue.isDispatchThread()) {
+            removeTrayIcon()
+        } else {
+            runCatching { EventQueue.invokeAndWait(::removeTrayIcon) }
+        }
+    }
+
+    private fun removeTrayIcon() {
+        synchronized(lock) {
+            val current = icon ?: return
+            runCatching { SystemTray.getSystemTray().remove(current) }
+            icon = null
         }
     }
 

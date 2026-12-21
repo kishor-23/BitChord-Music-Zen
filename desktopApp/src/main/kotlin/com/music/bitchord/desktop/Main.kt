@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.swing.Swing
 import org.jetbrains.compose.resources.painterResource
+import kotlin.system.exitProcess
 
 fun main() {
     DesktopStartupDiagnostics.processEntry()
@@ -83,7 +84,7 @@ fun main() {
     }
     val preferences = DesktopPersistence()
     DesktopWindowVisibility.configureTray(
-        preferences.boolean("tray_icon", false),
+        preferences.boolean("tray_icon", true),
         preferences.boolean("close_to_tray", false),
     )
     // Unlike the main Window, this service survives tray/PiP transitions.
@@ -95,10 +96,18 @@ fun main() {
         durationNanos = System.nanoTime() - bootstrapStarted,
     )
     try { desktopMain(welcomeLaunch, playbackService) } finally {
-        playbackService.close()
-        DesktopApplicationResources.close()
-        DesktopSingleInstance.release()
+        runCatching { DesktopPlaybackWrites.flush() }
+        runCatching { DesktopMusicVideo.stop() }
+        runCatching { playbackService.close() }
+        runCatching { DesktopWindowsMedia.stop() }
+        if (DesktopPlatform.isWindows) runCatching { DesktopAwtTray.stopNow() }
+        runCatching { DesktopApplicationResources.close() }
+        runCatching { DesktopSingleInstance.release() }
+        if (DesktopPoTokenWebView.isStarted) {
+            runCatching { javafx.application.Platform.exit() }
+        }
     }
+    exitProcess(0)
 }
 
 @OptIn(FlowPreview::class)

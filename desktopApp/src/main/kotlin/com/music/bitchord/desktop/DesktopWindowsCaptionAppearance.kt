@@ -57,13 +57,30 @@ internal object DesktopWindowsCaptionAppearance {
         if (kind == 0) 1 else kind,
     )
 
-    private fun setAttribute(attribute: Int, value: Int): Boolean {
-        val hwnd = handle ?: return false
-        return runCatching {
-            dwm?.DwmSetWindowAttribute(hwnd, attribute, IntByReference(value), Int.SIZE_BYTES) == 0
-        }.getOrDefault(false)
+    /** Style a secondary decorated window (such as PiP) with a black Windows title bar. */
+    fun applyBlackCaption(window: Window): Boolean {
+        if (!DesktopPlatform.isWindows || window !is Frame || window.isUndecorated ||
+            !window.isDisplayable || dwm == null
+        ) return false
+        val pointer = runCatching { Native.getWindowPointer(window) }.getOrNull()
+            ?.takeIf { Pointer.nativeValue(it) != 0L } ?: return false
+        val darkApplied = setAttribute(pointer, DWMWA_USE_IMMERSIVE_DARK_MODE, 1)
+        // Supported on Windows 11 (22000+); ignored harmlessly on Windows 10.
+        setAttribute(pointer, DWMWA_CAPTION_COLOR, 0x00000000)
+        return darkApplied
     }
 
+    private fun setAttribute(attribute: Int, value: Int): Boolean {
+        val hwnd = handle ?: return false
+        return setAttribute(hwnd, attribute, value)
+    }
+
+    private fun setAttribute(hwnd: Pointer, attribute: Int, value: Int): Boolean =
+        runCatching {
+            dwm?.DwmSetWindowAttribute(hwnd, attribute, IntByReference(value), Int.SIZE_BYTES) == 0
+        }.getOrDefault(false)
+
     private const val DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+    private const val DWMWA_CAPTION_COLOR = 35
     private const val DWMWA_SYSTEMBACKDROP_TYPE = 38
 }
