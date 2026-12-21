@@ -211,6 +211,23 @@ object SfStyleIcons {
         }
     }
 
+    val ShelfPlay: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "shelf_play",
+            defaultWidth = 12.dp,
+            defaultHeight = 14.dp,
+            viewportWidth = 1493f,
+            viewportHeight = 1680f,
+        ).apply {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M0 1534C0 1633 57 1680 125 1680C155 1680 186 1670 217 1654L1382 973C1465 925 1493 892 1493 840C1493 787 1465 755 1382 707L217 26C186 9 155 0 125 0C57 0 0 47 0 146Z",
+                ).toNodes(),
+                fill = ink,
+            )
+        }.build()
+    }
+
     val Pause: ImageVector by lazy {
         vector("sf_pause") {
             strokePath(fill = ink) {
@@ -1272,6 +1289,95 @@ object SfStyleIcons {
                     binPath("M15.0684 27.8906L18.9746 23.2324C19.3652 22.7832 19.4141 22.6758 19.5605 22.1973L19.9023 21.1719L17.8223 18.5742L17.1582 21.6406L13.291 26.2207C12.0605 27.666 14.0527 29.0918 15.0684 27.8906ZM24.6191 27.5098C25.4102 29.1211 27.793 28.1348 26.9238 26.3867L24.2676 20.9961C24.0723 20.5957 23.7891 20.166 23.5352 19.8145L21.8457 17.4121L21.9629 17.0508C22.4219 15.7129 22.5879 14.8926 22.6758 13.5645L22.9492 9.80469C23.0762 7.99805 22.0117 6.66016 20.1953 6.66016C18.8379 6.66016 17.9102 7.36328 16.6406 8.59375L14.6484 10.5566C14.0137 11.1914 13.7891 11.709 13.7207 12.5488L13.4961 15.6348C13.4375 16.3965 13.8574 16.9434 14.5703 16.9629C15.293 17.0117 15.7227 16.5918 15.791 15.7715L16.084 12.3926L17.041 11.5332C17.3926 11.2109 17.8809 11.416 17.8418 11.7871L17.627 14.6484C17.5098 16.084 17.8516 16.7676 18.8477 18.0078L21.4844 21.3086C21.748 21.6504 21.7773 21.7773 21.8848 21.9922ZM29.1309 11.7578L26.123 11.7578L24.1113 9.53125L23.916 12.6562L24.7754 13.5156C25.1953 13.9453 25.5566 14.0723 26.3281 14.0723L29.1309 14.0723C29.9121 14.0723 30.4297 13.623 30.4297 12.9102C30.4297 12.207 29.9023 11.7578 29.1309 11.7578ZM21.6406 5.47852C23.1641 5.47852 24.375 4.25781 24.375 2.73438C24.375 1.2207 23.1641 0 21.6406 0C20.127 0 18.8965 1.2207 18.8965 2.73438C18.8965 4.25781 20.127 5.47852 21.6406 5.47852Z", fill = ink, stroke = ink, strokeWidth = 0.9f)
                 }
             }
+        }
+    }
+
+    val Mic: ImageVector by lazy {
+        vector("sf_mic") {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm" +
+                        "5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15" +
+                        "a.998.998 0 0 0-.98-.85c-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78" +
+                        "V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z",
+                ).toNodes(),
+                fill = ink,
+            )
+        }
+    }
+
+    val KaraokeMicExternalOn: ImageVector by lazy {
+        vector("sf_karaoke_mic_external_on") {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M9.22 7H4.78C4.3 6.47 4 5.77 4 5c0-1.66 1.34-3 3-3s3 1.34 3 3c0 .77-.3 1.47-.78 2z" +
+                        "M16 2c-2.21 0-4 1.79-4 4v12c0 1.1-.9 2-2 2s-2-.9-2-2h1c.55 0 1-.45 1-1v-8" +
+                        "c0-.55-.45-1-1-1H5c-.55 0-1 .45-1 1v8c0 .55.45 1 1 1h1c0 2.21 1.79 4 4 4" +
+                        "s4-1.79 4-4V6c0-1.1.9-2 2-2s2 .9 2 2v15c0 .55.45 1 1 1s1-.45 1-1V6c0-2.21-1.79-4-4-4z",
+                ).toNodes(),
+                fill = ink,
+            )
+        }
+    }
+
+    val KaraokeMic: ImageVector by lazy {
+        vector("sf_karaoke_mic") {
+            group(rotate = 45f, pivotX = 12f, pivotY = 12f) {
+                // Dome grille head.
+                addPath(
+                    pathData = PathParser().parsePathString("M8.5 6.2a3.5 3.5 0 1 1 7 0z").toNodes(),
+                    fill = ink,
+                )
+                // Collar directly beneath divider gap.
+                addPath(
+                    pathData = PathParser().parsePathString(
+                        "M8.6 7.35h6.8a3.4 3.4 0 0 1-2.05 2.45h-2.7A3.4 3.4 0 0 1 8.6 7.35z",
+                    ).toNodes(),
+                    fill = ink,
+                )
+                // Hollow tapered mic handle.
+                addPath(
+                    pathData = PathParser().parsePathString(
+                        "M10.45 9.8h3.1l-.7 8.4a.6.6 0 0 1-.6.55h-.5a.6.6 0 0 1-.6-.55z",
+                    ).toNodes(),
+                    fill = null,
+                    stroke = ink,
+                    strokeLineWidth = 1.45f,
+                    strokeLineJoin = StrokeJoin.Round,
+                )
+                // Bottom plug/tail.
+                path(
+                    stroke = ink,
+                    strokeLineWidth = 1.7f,
+                    strokeLineCap = StrokeCap.Round,
+                ) {
+                    moveTo(12f, 18.75f)
+                    lineTo(12f, 20.6f)
+                }
+            }
+            // Vertical stand leg connected to underside of handle.
+            path(
+                stroke = ink,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(11.8f, 13.9f)
+                lineTo(11.8f, 20.6f)
+            }
+        }
+    }
+
+    val Piano: ImageVector by lazy {
+        vector("sf_piano") {
+            addPath(
+                pathData = PathParser().parsePathString(
+                    "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" +
+                        "m-5 11.5h.25V19h-4.5v-4.5H10c.55 0 1-.45 1-1V5h2v8.5c0 .55.45 1 1 1z" +
+                        "M5 5h2v8.5c0 .55.45 1 1 1h.25V19H5V5z" +
+                        "m14 14h-3.25v-4.5H16c.55 0 1-.45 1-1V5h2v14z",
+                ).toNodes(),
+                fill = ink,
+            )
         }
     }
 }

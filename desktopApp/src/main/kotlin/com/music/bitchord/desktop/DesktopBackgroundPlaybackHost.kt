@@ -29,7 +29,8 @@ internal fun DesktopBackgroundPlaybackHost(
     service: DesktopPlaybackService,
     pipHost: DesktopPipHost,
 ) {
-    val playback by service.engine.state.collectAsState()
+    val playbackPresentation = remember(service.engine) { service.engine.state.presentationStates() }
+    val playback by playbackPresentation.collectAsState(initial = service.engine.state.value)
     val trayEnabled by DesktopWindowVisibility.trayEnabled.collectAsState()
     val icon by DesktopAppIconSettings.selected.collectAsState()
     val shuffle by service.shuffleState
@@ -72,19 +73,64 @@ internal fun DesktopBackgroundPlaybackHost(
         mpris.start()
         onDispose { mpris.stop() }
     }
+    DisposableEffect(service) {
+        DesktopConnectHost.attach(service)
+        onDispose { DesktopConnectHost.detach(service) }
+    }
 
     // Preserve the player's clock, metadata and lyrics while the main UI is hidden.
     LaunchedEffect(service) {
         service.engine.state.collect { state ->
             service.pipPlayback.value = state
-            service.position.report(
-                positionMs = state.positionMs,
-                sampledAtNanos = state.positionSampledAtNanos,
-                isPlaying = state.isPlaying,
-                seekIdentity = state.seeks,
-                advancing = !state.awaitingAudio,
-            )
-            DesktopPlayerHost.videoClock.value = state
+            if (!PhoneConnectController.remote.value.active) {
+                service.position.report(
+                    positionMs = state.positionMs,
+                    sampledAtNanos = state.positionSampledAtNanos,
+                    isPlaying = state.isPlaying,
+                    seekIdentity = state.seeks,
+                    advancing = !state.awaitingAudio,
+                )
+                DesktopPlayerHost.videoClock.value = state
+            }
+        }
+    }
+    // Keep Desktop's music-video decoder clocked to Phone playback while Cross Control is active.
+    LaunchedEffect(service) {
+        var remoteSeeks = 0
+        var lastRemoteTrackId: String? = null
+        var lastRemotePosMs = 0L
+        var lastRemoteAtNanos = 0L
+        var lastRemotePlaying = false
+        var wasRemoteActive = false
+        PhoneConnectController.remote.collect { remote ->
+            if (remote.active) {
+                val nowMs = System.currentTimeMillis()
+                val nowNanos = System.nanoTime()
+                val estPos = remote.estimatedPositionMs(nowMs)
+                val expectedPos = if (wasRemoteActive && lastRemotePlaying && lastRemoteAtNanos > 0L) {
+                    lastRemotePosMs + ((nowNanos - lastRemoteAtNanos) / 1_000_000L)
+                } else {
+                    lastRemotePosMs
+                }
+                if (!wasRemoteActive ||
+                    remote.track?.videoId != lastRemoteTrackId ||
+                    kotlin.math.abs(estPos - expectedPos) > 1_500L
+                ) {
+                    remoteSeeks++
+                }
+                DesktopPlayerHost.videoClock.value = remote.toVideoClockState(remoteSeeks, nowMs, nowNanos)
+                wasRemoteActive = true
+                lastRemoteTrackId = remote.track?.videoId
+                lastRemotePosMs = estPos
+                lastRemoteAtNanos = nowNanos
+                lastRemotePlaying = remote.isPlaying && !remote.isLoading && !remote.buffering
+            } else if (wasRemoteActive) {
+                DesktopPlayerHost.videoClock.value = service.engine.state.value
+                wasRemoteActive = false
+                lastRemoteTrackId = null
+                lastRemoteAtNanos = 0L
+                lastRemotePlaying = false
+            }
         }
     }
     LaunchedEffect(service) {
@@ -113,8 +159,9 @@ internal fun DesktopBackgroundPlaybackHost(
         }
     }
     LaunchedEffect(
-        playback.song?.videoId, playback.isPlaying, playback.durationMs,
-        playback.volume, playback.error, shuffle, repeatMode, rate,
+        playback.song?.videoId, playback.isPlaying, playback.isLoading, playback.awaitingAudio,
+        playback.durationMs, playback.seeks, playback.volume, playback.error,
+        shuffle, repeatMode, rate, DesktopPlayerHost.volumeLevel.collectAsState().value,
     ) {
         mpris.update(
             playback = service.engine.state.value,
@@ -126,11 +173,35 @@ internal fun DesktopBackgroundPlaybackHost(
             },
             rate = rate.toDouble(),
         )
+        DesktopConnectHost.onPlaybackChanged()
+    }
+    val liveQueue by service.liveQueue
+    LaunchedEffect(liveQueue) {
+        DesktopConnectHost.onQueueChanged()
     }
     LaunchedEffect(playback.song?.videoId, playback.isPlaying, playback.durationMs) {
         val state = service.engine.state.value
         DesktopScrobbling.onPlaybackStateChanged(state)
         DesktopWindowsMedia.publish(state)
+    }
+    val listenTogetherState by DesktopListenTogether.state.collectAsState()
+    val selectedSong by service.selectedSong
+    LaunchedEffect(
+        selectedSong?.videoId,
+        playback.song?.videoId,
+        playback.isPlaying,
+        liveQueue,
+        listenTogetherState.controlsLocked,
+    ) {
+        val song = selectedSong ?: playback.song
+        val hasTrack = song != null
+        val controlsLocked = listenTogetherState.controlsLocked
+        DesktopWindowsTaskbarControls.publish(
+            isPlaying = playback.isPlaying,
+            canPrevious = liveQueue.hasPrevious && !controlsLocked,
+            canPlayPause = hasTrack && !controlsLocked,
+            canNext = hasTrack && !controlsLocked,
+        )
     }
     LaunchedEffect(playback.song?.videoId, playback.isPlaying) {
         val title = service.selectedSong.value?.let { "${it.title} — ${it.artist}" }
@@ -181,6 +252,7 @@ internal fun DesktopBackgroundPlaybackHost(
                     DesktopPlaybackWrites.flush()
                     service.close()
                     DesktopWindowsMedia.stop()
+                    DesktopWindowsTaskbarControls.stop()
                     exitProcess(0)
                 }
             },
@@ -194,6 +266,13 @@ internal fun DesktopBackgroundPlaybackHost(
                 onStop = service::pause,
             ),
         )
+        DesktopWindowsTaskbarControls.start(
+            DesktopWindowsTaskbarControls.Controller(
+                onPrevious = service::previous,
+                onPlayPause = service::togglePlayPause,
+                onNext = service::next,
+            ),
+        )
         DesktopStartupDiagnostics.once(DesktopStartupDiagnostics.Milestone.BACKGROUND_STARTED)
         onDispose {
             if (pipHost.session === session) pipHost.session = null
@@ -201,6 +280,7 @@ internal fun DesktopBackgroundPlaybackHost(
             DesktopWindowVisibility.onClosedToTray = {}
             pipHost.controller.dispose()
             DesktopWindowsMedia.stop()
+            DesktopWindowsTaskbarControls.stop()
         }
     }
 }

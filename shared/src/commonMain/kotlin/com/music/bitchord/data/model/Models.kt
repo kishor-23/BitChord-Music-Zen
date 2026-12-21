@@ -254,7 +254,33 @@ fun String?.durationMillis(): Long {
 }
 
 /** As [Song.artworkAt], for artwork that isn't a track's. */
-fun String?.artworkAt(px: Int): String? = this?.replace(SIZE_HINT, "w$px-h$px")
+fun String?.artworkAt(px: Int): String? {
+    if (this == null) return null
+    val sized = this.replace(SIZE_HINT, "w$px-h$px")
+    return if (isYouTubeThumbnailHost(this)) upgradeYouTubeThumbnail(sized, px) else sized
+}
+
+internal fun isYouTubeThumbnailHost(url: String): Boolean {
+    val host = url.substringAfter("://", "")
+        .ifEmpty { url.substringAfter("//", "") }
+        .substringBefore('/')
+        .substringBefore(':')
+        .substringBefore('?')
+        .lowercase()
+    return host == "i.ytimg.com" || host.endsWith(".ytimg.com") ||
+        host == "img.youtube.com" || host.endsWith(".youtube.com")
+}
+
+private val YT_THUMB_NAME_REGEX = Regex("/(default|mqdefault|hqdefault|sddefault)\\.([a-zA-Z0-9]+)")
+
+internal fun upgradeYouTubeThumbnail(url: String, px: Int): String {
+    val targetRendition = when {
+        px >= 480 -> "maxresdefault"
+        px >= 240 -> "sddefault"
+        else -> null
+    } ?: return url
+    return url.replace(YT_THUMB_NAME_REGEX, "/$targetRendition.$2")
+}
 
 private val SIZE_HINT = Regex("""w\d+-h\d+""")
 
@@ -291,6 +317,9 @@ const val NOTIFICATION_ART_PX = 544
  */
 const val PLAYER_ART_PX = 1200
 
+/** Memory-cache namespace shared by the player and same-resolution widgets. */
+const val PLAYER_ART_MEMORY_CACHE_KEY_EXTRA = "bitchord_player_art_px"
+
 enum class BrowseType { ALBUM, ARTIST, PLAYLIST, OTHER }
 
 /** A queue-level origin shown above Now Playing, in the style of Spotify. */
@@ -322,7 +351,11 @@ sealed interface SearchResult {
     data class Browse(val item: BrowseItem) : SearchResult
 }
 
-enum class SearchFilter(val label: String, val params: String?) {
+enum class SearchFilter(
+    val label: String,
+    val params: String?,
+    val requiresAuth: Boolean = false,
+) {
     /** YouTube Music's mixed search page: songs, artists, albums and playlists. */
     ALL("All", null),
     SONGS("Songs", "EgWKAQIIAWoKEAkQChAFEAMQBA=="),
@@ -330,6 +363,7 @@ enum class SearchFilter(val label: String, val params: String?) {
     ALBUMS("Albums", "EgWKAQIYAWoKEAkQChAFEAMQBA=="),
     ARTISTS("Artists", "EgWKAQIgAWoKEAkQChAFEAMQBA=="),
     PLAYLISTS("Playlists", "EgWKAQIoAWoKEAkQChAFEAMQBA=="),
+    LIBRARY("Library", "agIYBA==", requiresAuth = true);
 }
 
 /** A card in a home-feed carousel: either a track (videoId) or an album/playlist (browseId). */
@@ -410,14 +444,14 @@ data class HomeShelf(
 
 /**
  * The layout a shelf of [items] gets, as the web player decides it: rows when
- * YouTube itself listed tracks as rows (or the shelf is Listen again, which the
- * web player shows that way), widescreen cards when most of it is videos.
+ * YouTube itself listed tracks as rows (except Listen again, which uses
+ * playlist-style square cards), widescreen cards when most of it is videos.
  */
 fun shelfLayoutFor(title: String, items: List<ShelfItem>, fromList: Boolean): ShelfLayout {
     if (items.isEmpty()) return ShelfLayout.CARDS
     val first = items.first()
-    if (fromList && first.videoId != null) return ShelfLayout.LIST
-    if (title.trim().equals("Listen again", ignoreCase = true)) return ShelfLayout.LIST
+    val isListenAgain = title.trim().equals("Listen again", ignoreCase = true)
+    if (!isListenAgain && fromList && first.videoId != null) return ShelfLayout.LIST
     if (items.count { it.isVideo } * 2 > items.size) return ShelfLayout.VIDEO
     return ShelfLayout.CARDS
 }

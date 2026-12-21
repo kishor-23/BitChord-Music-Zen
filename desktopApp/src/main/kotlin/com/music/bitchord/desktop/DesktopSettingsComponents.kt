@@ -1,5 +1,9 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.cursor.IconButton
+import com.music.bitchord.ui.cursor.clickable
+import com.music.bitchord.ui.cursor.selectable
+import com.music.bitchord.ui.cursor.toggleable
 import com.music.bitchord.desktop.icons.DesktopIcons
 
 import androidx.compose.animation.animateColorAsState
@@ -10,7 +14,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -29,14 +32,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,17 +83,33 @@ internal val LocalDesktopSettingsBack = staticCompositionLocalOf<(() -> Unit)?> 
 @Composable
 internal fun DesktopSettingsPageTitle(title: String) {
     val onBack = LocalDesktopSettingsBack.current
+    val linuxImmersive = LocalDesktopLinuxImmersive.current
+    val linuxHeaderActive = linuxImmersive.active && !linuxImmersive.legacyTopBar
+    val (extraStart, extraEnd) = LocalDesktopSettingsTitleInsets.current
     Row(
-        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 14.dp),
+        Modifier
+            .fillMaxWidth()
+            .then(if (linuxHeaderActive) Modifier.heightIn(min = linuxImmersive.titleBarHeight) else Modifier)
+            .padding(
+                start = extraStart,
+                end = extraEnd,
+                top = if (linuxHeaderActive) 0.dp else 14.dp,
+                bottom = if (linuxHeaderActive) 6.dp else 14.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .size(if (linuxHeaderActive) 34.dp else 40.dp)
+                    .registerTitleBarInteractive("settings_back"),
+            ) {
                 Icon(
                     DesktopIcons.Navigation.ArrowBack,
                     contentDescription = DesktopStrings["back", "Back"],
                     tint = DesktopForeground,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(if (linuxHeaderActive) 20.dp else 22.dp),
                 )
             }
         }
@@ -101,9 +117,9 @@ internal fun DesktopSettingsPageTitle(title: String) {
             title,
             color = DesktopForeground,
             style = MaterialTheme.typography.displayLarge.copy(
-                fontSize = 34.sp,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.W800,
+                fontSize = if (linuxHeaderActive) 24.sp else 34.sp,
+                lineHeight = if (linuxHeaderActive) 30.sp else 40.sp,
+                fontWeight = if (linuxHeaderActive) FontWeight.Bold else FontWeight.W800,
                 letterSpacing = if (DesktopFontSettings.mode == DesktopFontMode.DEFAULT) (-0.5).sp else (-0.8).sp,
             ),
             modifier = Modifier.padding(start = 4.dp).semantics { heading() },
@@ -163,6 +179,7 @@ internal fun DesktopSettingsRow(
     title: String,
     subtitle: String? = null,
     icon: ImageVector? = null,
+    badge: String? = null,
     value: String? = null,
     enabled: Boolean = true,
     checked: Boolean? = null,
@@ -199,7 +216,23 @@ internal fun DesktopSettingsRow(
             Spacer(Modifier.width(GlyphGap))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, color = DesktopForeground, style = MaterialTheme.typography.bodyLarge)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(title, color = DesktopForeground, style = MaterialTheme.typography.bodyLarge)
+                if (!badge.isNullOrBlank()) {
+                    Text(
+                        badge,
+                        color = DesktopSecondary,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(DesktopForeground.copy(alpha = 0.1f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
             }
@@ -244,6 +277,8 @@ internal fun DesktopSettingsSwitch(
     enabled: Boolean = true,
     label: String? = null,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    trackOpacity: Float = 1f,
+    thumbOpacity: Float = 1f,
 ) {
     val reduceMotion by DesktopAppearanceSettings.reduceAnimation.collectAsState()
     val pressed by interaction.collectIsPressedAsState()
@@ -259,14 +294,14 @@ internal fun DesktopSettingsSwitch(
     )
     val dark = DesktopTheme.isDark
     val track by animateColorAsState(
-        if (checked) Color(if (dark) 0xFF30D158 else 0xFF34C759)
-        else Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f),
+        if (checked) DesktopTheme.palette.switchAccent.copy(alpha = trackOpacity)
+        else Color(0xFF8E8E93).copy(alpha = (if (dark) 0.36f else 0.22f) * trackOpacity),
         animationSpec = if (reduceMotion) snap() else spring(),
         label = "Settings switch track",
     )
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val input = if (onCheckedChange == null) Modifier else Modifier
-        .settingsInteraction(interaction, enabled)
+        .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
         .toggleable(
             value = checked, enabled = enabled, role = Role.Switch,
             interactionSource = interaction, indication = null, onValueChange = onCheckedChange,
@@ -282,7 +317,7 @@ internal fun DesktopSettingsSwitch(
                 translationX = (2.dp.toPx() + 20.dp.toPx() * position) * if (ltr) 1f else -1f
                 transformOrigin = TransformOrigin(if (checked == ltr) 1f else 0f, 0.5f)
                 scaleX = stretch
-            }.size(40.dp, 24.dp).background(Color.White, CircleShape),
+            }.size(40.dp, 24.dp).background(Color.White.copy(alpha = thumbOpacity), CircleShape),
         )
     }
 }
@@ -380,9 +415,10 @@ internal class DesktopSettingsRows(private val query: DesktopSettingsQuery, priv
         checked: Boolean,
         onCheckedChange: (Boolean) -> Unit,
         icon: ImageVector? = null,
+        badge: String? = null,
         enabled: Boolean = true,
-    ) = row(title, subtitle, icon = icon != null) {
-        DesktopSettingsRow(title, subtitle, icon = icon, enabled = enabled, checked = checked, onClick = { onCheckedChange(!checked) })
+    ) = row(title, subtitle, badge, icon = icon != null) {
+        DesktopSettingsRow(title, subtitle, icon = icon, badge = badge, enabled = enabled, checked = checked, onClick = { onCheckedChange(!checked) })
     }
 
     fun navigationRow(title: String, subtitle: String?, onClick: () -> Unit) =

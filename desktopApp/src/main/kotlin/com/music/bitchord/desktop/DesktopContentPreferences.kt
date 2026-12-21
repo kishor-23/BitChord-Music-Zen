@@ -20,7 +20,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.data.model.HomeLayout
+import com.music.bitchord.data.model.HomeSectionPref
+import com.music.bitchord.data.model.PlaybackSourceType
+import com.music.bitchord.data.model.Song
 import com.music.bitchord.desktop.icons.DesktopIcons
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * Preferred music languages used to tailor Home recommendations, India Trending,
@@ -153,51 +159,48 @@ internal object DesktopContentPreferences {
         persistence.boolean("content_india_language_trending", true),
     )
         private set
+    private val layoutJson = Json { ignoreUnknownKeys = true }
+    var homeLayout by mutableStateOf(loadHomeLayout())
+        private set
+
+    private fun loadHomeLayout(): HomeLayout {
+        val raw = persistence.string(KEY_HOME_LAYOUT, "").trim()
+        if (raw.isBlank()) return HomeLayout.Default
+        return runCatching { layoutJson.decodeFromString<HomeLayout>(raw) }
+            .getOrDefault(HomeLayout.Default)
+    }
 
     fun updateZenMode(value: Boolean) {
         zenMode = value
         persistence.saveBoolean("content_zen_mode", value)
     }
 
-    fun updatePreferMusicOnly(value: Boolean) {
-        preferMusicOnly = value
-        persistence.saveBoolean("content_prefer_music_only", value)
-    }
-
+    fun updatePreferMusicOnly(value: Boolean) { preferMusicOnly = value; persistence.saveBoolean("content_prefer_music_only", value) }
     fun updateHideRecents(value: Boolean) {
         hideRecents = value
         persistence.saveBoolean("content_hide_recents", value)
+        syncSectionVisibility(HomeLayout.RECENTS, !value)
     }
-
-    fun updateHideHomeVideos(value: Boolean) {
-        hideHomeVideos = value
-        persistence.saveBoolean("content_hide_home_videos", value)
-    }
-
+    fun updateHideHomeVideos(value: Boolean) { hideHomeVideos = value; persistence.saveBoolean("content_hide_home_videos", value) }
     fun updateHideHomeTrending(value: Boolean) {
         hideHomeTrending = value
         persistence.saveBoolean("content_hide_home_trending", value)
     }
-
     fun updateHideHomeNewReleases(value: Boolean) {
         hideHomeNewReleases = value
         persistence.saveBoolean("content_hide_home_new_releases", value)
     }
-
     fun updateHideTopPicks(value: Boolean) {
         hideTopPicks = value
         persistence.saveBoolean("content_hide_top_picks", value)
+        syncSectionVisibility(HomeLayout.TOP_PICKS, !value)
     }
-
     fun updateHideHomeMoods(value: Boolean) {
         hideHomeMoods = value
         persistence.saveBoolean("content_hide_home_moods", value)
+        syncSectionVisibility(HomeLayout.FIND_YOUR_MOOD, !value)
     }
-
-    fun updateSquareVideos(value: Boolean) {
-        squareVideos = value
-        persistence.saveBoolean("content_square_video_thumbnails", value)
-    }
+    fun updateSquareVideos(value: Boolean) { squareVideos = value; persistence.saveBoolean("content_square_video_thumbnails", value) }
 
     fun togglePreferredLanguage(language: DesktopMusicLanguage) {
         val next = if (language in preferredLanguages) {
@@ -231,13 +234,117 @@ internal object DesktopContentPreferences {
         replaceRawTrendingWithLanguageTrending =
             preferredLanguages.isNotEmpty() && indiaTrendingInPreferredLanguages,
     )
+
+    fun updateHomeLayout(layout: HomeLayout) {
+        homeLayout = layout
+        if (layout.isDefault) {
+            persistence.saveString(KEY_HOME_LAYOUT, "")
+        } else {
+            persistence.saveString(KEY_HOME_LAYOUT, layoutJson.encodeToString(layout))
+        }
+        // Keep legacy quick-toggles aligned when a built-in section's visibility is edited.
+        val recentsVisible = layout.isVisible(HomeLayout.RECENTS)
+        if (hideRecents != !recentsVisible) {
+            hideRecents = !recentsVisible
+            persistence.saveBoolean("content_hide_recents", hideRecents)
+        }
+        val topPicksVisible = layout.isVisible(HomeLayout.TOP_PICKS)
+        if (hideTopPicks != !topPicksVisible) {
+            hideTopPicks = !topPicksVisible
+            persistence.saveBoolean("content_hide_top_picks", hideTopPicks)
+        }
+        val moodsVisible = layout.isVisible(HomeLayout.FIND_YOUR_MOOD)
+        if (hideHomeMoods != !moodsVisible) {
+            hideHomeMoods = !moodsVisible
+            persistence.saveBoolean("content_hide_home_moods", hideHomeMoods)
+        }
+    }
+
+    private fun syncSectionVisibility(key: String, visible: Boolean) {
+        if (homeLayout.isDefault) return
+        val index = homeLayout.sections.indexOfFirst { it.key == key }
+        if (index < 0) return
+        val updated = homeLayout.sections.toMutableList().apply {
+            this[index] = this[index].copy(visible = visible)
+        }
+        updateHomeLayout(HomeLayout(updated))
+    }
+
+    /**
+     * Session-scoped videos chosen explicitly (by manual switch or handoff from a peer)
+     * so "Prefer music-only version" does not revert them back to audio even if their
+     * [Song.queueEntryId] changes during queue sync.
+     */
+    var manualVideoKeys by mutableStateOf<Set<Any>>(emptySet())
+        private set
+
+    fun markManualVideo(song: Song) {
+        val keys = buildSet<Any> {
+            add(song.videoId)
+            song.queueEntryId?.let(::add)
+        }
+        manualVideoKeys = manualVideoKeys + keys
+    }
+
+    fun clearManualVideo(song: Song, alsoRemoveVideoId: String? = null) {
+        val keys = buildSet<Any> {
+            add(song.videoId)
+            song.queueEntryId?.let(::add)
+            alsoRemoveVideoId?.let(::add)
+        }
+        manualVideoKeys = manualVideoKeys - keys
+    }
+
+    private const val KEY_HOME_LAYOUT = "home_layout_v1"
+}
+
+/**
+ * Whether [song] should be automatically converted from video to catalogue audio
+ * under "Prefer music-only version".
+ *
+ * Videos that the listener explicitly chose — either by manually switching to
+ * video or by playing directly from Search — are respected instead of forced
+ * back to audio.
+ */
+internal fun shouldAutoPreferMusicAudio(
+    song: Song,
+    preferMusicOnly: Boolean,
+    manualVideoKeys: Set<Any>,
+): Boolean {
+    if (!preferMusicOnly || !song.isVideo) return false
+    if (song.localUri != null || song.localPath != null) return false
+    if (song.playbackSourceType == PlaybackSourceType.SEARCH) return false
+    if (song.videoId in manualVideoKeys) return false
+    val entryId = song.queueEntryId
+    if (entryId != null && entryId in manualVideoKeys) return false
+    return true
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-internal fun DesktopSettingsRows.contentPreferenceRows() {
+internal fun DesktopSettingsRows.contentPreferenceRows(
+    onCustomizeHome: (() -> Unit)? = null,
+) {
     val prefs = DesktopContentPreferences
     val selectedLanguages = prefs.preferredLanguages
     val languageKeywords = DesktopMusicLanguage.entries.joinToString(" ") { it.label }
+
+    if (onCustomizeHome != null) {
+        val title = DesktopStrings["customize_home", "Customize Home"]
+        val subtitle = DesktopStrings["customize_home_subtitle", "Reorder or hide sections on the Home feed"]
+        row(
+            title,
+            subtitle,
+            "home layout sections order hide top picks recents moods",
+            icon = true,
+        ) {
+            DesktopSettingsRow(
+                title,
+                subtitle = subtitle,
+                icon = DesktopIcons.Navigation.GridView,
+                onClick = onCustomizeHome,
+            )
+        }
+    }
 
     toggle(
         "Zen Mode (Home screen)",
@@ -289,15 +396,10 @@ internal fun DesktopSettingsRows.contentPreferenceRows() {
         )
     }
 
-    toggle(
-        "Prefer music-only version",
-        "Music videos play as their audio version; the next queue item is resolved ahead of time for smoother transitions.",
-        prefs.preferMusicOnly,
-        prefs::updatePreferMusicOnly,
-        icon = DesktopIcons.Player.MusicVideo,
-    )
-    toggle(
-        "Hide videos from Home",
+    toggle("Prefer music-only version",
+        "Playlist and queue videos play as their audio version; manual video switches and Search videos still play as video.",
+        prefs.preferMusicOnly, prefs::updatePreferMusicOnly, icon = DesktopIcons.Player.MusicVideo)
+    toggle("Hide videos from Home",
         "Video-only shelves are hidden. Search, artists and playlists remain unchanged.",
         prefs.hideHomeVideos,
         prefs::updateHideHomeVideos,

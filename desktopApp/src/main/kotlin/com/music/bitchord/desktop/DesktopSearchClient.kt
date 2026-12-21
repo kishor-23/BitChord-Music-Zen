@@ -191,6 +191,19 @@ data class DesktopCollection(
 internal fun browseTypeOf(browseId: String): BrowseType = when {
     browseId.startsWith("MPREb_") || browseId.startsWith("OLAK5uy_") -> BrowseType.ALBUM
     browseId.startsWith("VL") -> BrowseType.PLAYLIST
-    browseId.startsWith("UC") -> BrowseType.ARTIST
+    browseId.startsWith("UC") || browseId.startsWith("MPLAUC") -> BrowseType.ARTIST
     else -> BrowseType.OTHER
+}
+
+/** Keep the collection header limited to the actual playlist type and known year. */
+internal fun collectionPlaylistMetadata(playlistId: String, subtitleParts: List<String>): String {
+    val parts = subtitleParts.map(String::trim)
+    val label = when {
+        parts.any { it.equals("Auto Playlist", ignoreCase = true) || it.equals("Auto-generated playlist", ignoreCase = true) } ||
+            playlistId == "LM" || playlistId.startsWith("RD") -> "Auto Playlist"
+        parts.any { it.equals("Private Playlist", ignoreCase = true) || it.equals("Private", ignoreCase = true) } -> "Private Playlist"
+        else -> "Playlist"
+    }
+    val year = parts.firstOrNull { it.matches(Regex("\\d{4}")) }
+    return listOfNotNull(label, year).joinToString(" • ")
 }

@@ -1,5 +1,8 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.cursor.IconButton
+import com.music.bitchord.ui.cursor.handCursor
+import com.music.bitchord.ui.cursor.clickable
 import com.music.bitchord.desktop.icons.DesktopIcons
 
 import androidx.compose.animation.Crossfade
@@ -12,6 +15,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -60,6 +66,7 @@ import com.music.bitchord.ui.graphics.toImageBitmap
 import com.music.bitchord.ui.player.FullArtworkBlurBackdrop
 import com.music.bitchord.ui.player.drawCenteredProgressTrack
 import com.music.bitchord.ui.player.drawWavyTrackFill
+import com.music.bitchord.ui.player.playerGlassCircle
 import com.music.bitchord.ui.player.rememberFloatingLyricsClock
 import com.music.bitchord.ui.player.rememberFullArtworkBlurImage
 import com.music.bitchord.ui.player.rememberWavyProgressState
@@ -144,7 +151,8 @@ internal fun DesktopPipUi(
                     }
                     Spacer(Modifier.width(layout.gap.dp * 3))
                     FilledIconButton(onClick = onPlayPause, enabled = state.song != null && !state.controlsLocked,
-                        modifier = Modifier.size(layout.transport.dp).testTag("pip-play"),
+                        modifier = Modifier.size(layout.transport.dp)
+                            .handCursor(state.song != null && !state.controlsLocked).testTag("pip-play"),
                         colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White.copy(alpha = .17f), contentColor = Color.White)) {
                         if (state.loading || state.buffering) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                         else Icon(painterResource(if (state.playing) Res.drawable.player_transport_pause else Res.drawable.player_transport_play),
@@ -243,8 +251,8 @@ private fun PipProgress(
     val thumbRadius by animateDpAsState(
         targetValue = when {
             !wavyMode -> 3.5.dp
-            dragging -> 5.dp
-            else -> 4.25.dp
+            dragging -> 5.5.dp
+            else -> 4.75.dp
         },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -300,6 +308,7 @@ private fun PipProgress(
                 modifier = Modifier
                     .weight(1f)
                     .height(20.dp)
+                    .handCursor(enabled)
                     .testTag("pip-seek")
                     .semantics {
                         if (!enabled) disabled()
@@ -314,7 +323,7 @@ private fun PipProgress(
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.fillMaxSize()) {
-                    val trackHeight = 3.dp.toPx()
+                    val trackHeight = (if (wavyMode) 3.5.dp else 3.dp).toPx()
                     val activeAlpha = if (state.controlsLocked) .4f else 1f
                     val thumbAlpha = if (state.controlsLocked) .6f else 1f
                     if (wavyMode) {
@@ -327,7 +336,7 @@ private fun PipProgress(
                         val unplayedWidth = (size.width - unplayedStart).coerceAtLeast(0f)
                         if (unplayedWidth > 0f) {
                             drawRoundRect(
-                                color = Color.White.copy(alpha = .22f),
+                                color = Color.White.copy(alpha = .24f),
                                 topLeft = Offset(unplayedStart, trackTop),
                                 size = Size(unplayedWidth, trackHeight),
                                 cornerRadius = radius,
@@ -339,12 +348,12 @@ private fun PipProgress(
                                 filledEnd = filledEnd,
                                 centerY = centerY,
                                 trackHeight = trackHeight,
-                                maxAmplitude = 6.dp.toPx(),
-                                wavelength = 56.dp.toPx(),
+                                maxAmplitude = 7.5.dp.toPx(),
+                                wavelength = 104.dp.toPx(),
                                 waveAmplitude = wavyState.amplitude,
                                 phase1 = wavyState.phase1,
                                 phase2 = wavyState.phase2,
-                                color = Color.White.copy(alpha = activeAlpha * .85f),
+                                color = Color.White.copy(alpha = activeAlpha * .74f),
                             )
                         }
                         drawCircle(
@@ -426,11 +435,62 @@ internal fun DesktopPipLauncher(
     enabled: Boolean = true,
     tint: Color = DesktopSecondary,
     iconSize: Dp = 18.dp,
+    glass: Boolean = false,
+    inPill: Boolean = false,
 ) {
     TooltipBox(TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text("Picture in picture") } }, state = rememberTooltipState(), focusable = false) {
-        DesktopToolbarButton(onClick, enabled, size = 32.dp) {
-            Icon(DesktopIcons.Window.PictureInPicture, "Picture in picture", tint = tint, modifier = Modifier.size(iconSize))
+        if (inPill) {
+            val interactionSource = remember { MutableInteractionSource() }
+            val hovered by interactionSource.collectIsHoveredAsState()
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(if (hovered) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                    .hoverable(interactionSource, enabled = enabled)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        onClick = onClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    DesktopIcons.Window.PictureInPicture,
+                    "Picture in picture",
+                    tint = tint.copy(alpha = if (hovered) 0.98f else 0.92f),
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        } else if (glass) {
+            val interactionSource = remember { MutableInteractionSource() }
+            val hovered by interactionSource.collectIsHoveredAsState()
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .playerGlassCircle(hovered = hovered)
+                    .hoverable(interactionSource, enabled = enabled)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        onClick = onClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    DesktopIcons.Window.PictureInPicture,
+                    "Picture in picture",
+                    tint = tint.copy(alpha = if (hovered) 0.98f else 0.90f),
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        } else {
+            DesktopToolbarButton(onClick, enabled, size = 32.dp) {
+                Icon(DesktopIcons.Window.PictureInPicture, "Picture in picture", tint = tint, modifier = Modifier.size(iconSize))
+            }
         }
     }
 }

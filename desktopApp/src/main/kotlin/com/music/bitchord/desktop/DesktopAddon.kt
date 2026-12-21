@@ -12,6 +12,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.appendPathSegments
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +33,9 @@ import java.util.concurrent.ConcurrentHashMap
 // ── Protocol models ────────────────────────────────────────────────────── The addon protocol is
 // three GET endpoints returning JSON.
 
+internal const val BITCHORD_AUTH_UNSUPPORTED_MESSAGE =
+    "Requires BitChord Android authentication (only the official BitChord Android app can answer it)"
+
 @Serializable
 internal data class DesktopAddonManifest(
     @SerialName("id") val id: String = "",
@@ -47,8 +51,14 @@ internal data class DesktopAddonManifest(
      * reads `checkValidLossless`; the desktop app deliberately does not.)
      */
     @SerialName("allowDownloads") val allowDownloads: JsonElement? = null,
+    /**
+     * `bitchordAuth` — `true`/`1` when the addon demands `X-BitChord-Token`/`X-BitChord-Proof`
+     * headers issued only to the official BitChord Android app.
+     */
+    @SerialName("bitchordAuth") val bitchordAuth: JsonElement? = null,
 ) {
     val downloadsAllowed: Boolean get() = allowDownloads.asFlag() ?: true
+    val requiresBitChordAuth: Boolean get() = bitchordAuth.asFlag() ?: false
 
     fun declares(resource: String): Boolean = resources.any { it.equals(resource, ignoreCase = true) }
 
@@ -246,6 +256,9 @@ internal open class DesktopAddonException(message: String) : Exception(message)
 /** The addon does not hold this recording — a miss, not a fault. */
 internal class DesktopAddonNotFound : DesktopAddonException("Not found")
 
+/** The addon rejected this client because it requires authentication desktop cannot provide. */
+internal class DesktopAddonAuthRequired(message: String) : DesktopAddonException(message)
+
 /** A transient outage rather than a configuration error; the row says so. */
 internal class DesktopAddonUnavailable(message: String) : DesktopAddonException(message)
 
@@ -337,10 +350,9 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
                 .mapNotNull { it.stringValue }
             params[QUALITY_KEY] = matchTier(tier, options) ?: tier
         }
-        // `auto` asks for Atmos when available and stereo otherwise. A declared addon default is
-        // authoritative, exactly as on Android, so this never overwrites one.
+        // The app's Dolby toggle replaces a missing or `stereo` default; other declared values stand.
         val atmosWanted = DesktopCodecs.supportsDolbyAtmos && DesktopAddonSettings.dolbyAtmosEnabled
-        if (atmosWanted) params.putIfAbsent(ATMOS_KEY, ATMOS_AUTO)
+        if (atmosWanted && params[ATMOS_KEY].let { it == null || it == "stereo" }) params[ATMOS_KEY] = ATMOS_AUTO
         return params
     }
 
@@ -371,6 +383,12 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
 
     private suspend inline fun <reified T> fetch(url: String): Result<T> =
         runCatching { json.decodeFromString<T>(body(url)) }
+            .onFailure { failure ->
+                if (failure is CancellationException) throw failure
+                if (failure !is DesktopAddonNotFound) {
+                    DesktopTrackLog.log("addon call failed ${redact(url)}: ${failure.message}")
+                }
+            }
 
     /** One GET, with the addon's own back-pressure honoured. */
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
@@ -387,6 +405,9 @@ internal class DesktopAddonClient(rawBaseUrl: String) {
                 code in 200..299 -> return@withContext response.bodyAsText().takeIf { it.isNotBlank() }
                     ?: throw DesktopAddonException("Empty response")
                 code == 404 -> throw DesktopAddonNotFound()
+                code == 401 || code == 403 -> throw DesktopAddonAuthRequired(
+                    "HTTP $code — requires authentication (BitChord Android auth is not supported on desktop)",
+                )
                 code >= 500 -> throw DesktopAddonUnavailable("HTTP $code")
                 code != 429 -> throw DesktopAddonException("HTTP $code")
                 attempt >= MAX_RETRIES -> throw DesktopAddonUnavailable("This addon is rate limiting BitChord")
@@ -552,19 +573,48 @@ internal object DesktopAddonSource {
         return addon.manifest().fold(
             onSuccess = { manifest ->
                 record(config, manifest)
-                Result.success(
-                    listOfNotNull(
-                        manifest.displayName.takeIf { it.isNotBlank() },
-                        manifest.version.takeIf { it.isNotBlank() }?.let { "v$it" },
-                    ).joinToString(" ").ifBlank { "Addon ready" },
+                if (manifest.requiresBitChordAuth) {
+                    return@fold Result.failure(DesktopAddonAuthRequired(BITCHORD_AUTH_UNSUPPORTED_MESSAGE))
+                }
+                val label = listOfNotNull(
+                    manifest.displayName.takeIf { it.isNotBlank() },
+                    manifest.version.takeIf { it.isNotBlank() }?.let { "v$it" },
+                ).joinToString(" ").ifBlank { "Addon ready" }
+                addon.probeSearch().fold(
+                    onSuccess = { count ->
+                        val suffix = if (count == 1) "1 result" else "$count results"
+                        Result.success("$label · search works · $suffix")
+                    },
+                    onFailure = { failure ->
+                        if (failure is DesktopAddonAuthRequired) {
+                            Result.failure(failure)
+                        } else {
+                            Result.failure(
+                                DesktopAddonException("$label · search failed: ${failure.message ?: "unavailable"}"),
+                            )
+                        }
+                    },
                 )
             },
             onFailure = { failure ->
-                if (addon.probeSearch().isSuccess) {
-                    Result.success("No manifest · search works")
-                } else {
-                    Result.failure(failure)
-                }
+                if (failure is DesktopAddonAuthRequired) return@fold Result.failure(failure)
+                addon.probeSearch().fold(
+                    onSuccess = { count ->
+                        val extra = if (count > 0) {
+                            " · " + if (count == 1) "1 result" else "$count results"
+                        } else {
+                            ""
+                        }
+                        Result.success("No manifest · search works$extra")
+                    },
+                    onFailure = { probeFailure ->
+                        if (probeFailure is DesktopAddonAuthRequired) {
+                            Result.failure(probeFailure)
+                        } else {
+                            Result.failure(failure)
+                        }
+                    },
+                )
             },
         )
     }
@@ -580,6 +630,10 @@ internal object DesktopAddonSource {
     ): Result<List<SearchResult>> = runCatching {
         if (query.isBlank()) return@runCatching emptyList()
         refreshPolicy(config)
+        if (client(config).manifest().getOrNull()?.requiresBitChordAuth == true) {
+            DesktopTrackLog.log("${config.displayName}: skipped — $BITCHORD_AUTH_UNSUPPORTED_MESSAGE")
+            return@runCatching emptyList()
+        }
         val tracks = client(config)
             .search(query, DesktopAddonClient.TIER_LOSSLESS)
             .getOrElse { return@runCatching emptyList() }
@@ -632,6 +686,10 @@ internal object DesktopAddonSource {
         val reference = parseTrack(song.videoId)
             ?: return@runCatching null
         refreshPolicy(config)
+        if (client(config).manifest().getOrNull()?.requiresBitChordAuth == true) {
+            DesktopTrackLog.log("${config.displayName}: skipped — $BITCHORD_AUTH_UNSUPPORTED_MESSAGE")
+            return@runCatching null
+        }
         val tier = tierFor(quality)
         val outcome = client(config).stream(reference.trackId, tier)
         val answer = outcome.getOrNull()
@@ -700,13 +758,14 @@ internal object DesktopAddonSource {
      * container and carries its only claim in words like `Hi-Res FLAC (DASH)`.
      */
     private fun formatOf(answer: DesktopAddonStream, url: String, tier: String): DesktopStreamFormat {
-        val codec = answer.statedCodec?.takeIf { it in AUDIO_CODECS }
+        // Checked first: an Atmos answer typed audio/mp4 would otherwise be read as plain "mp4".
+        val atmos = answer.isDolbyAtmos && answer.statedCodec !in setOf("flac", "alac") &&
+            answer.statedContainer != "flac"
+        val codec = if (atmos) "eac3-joc" else answer.statedCodec?.takeIf { it in AUDIO_CODECS }
             ?: answer.statedContainer?.takeIf { it in SELF_DESCRIBING_CONTAINERS }
             ?: answer.mimeType?.substringAfterLast('/')?.substringBefore(';')?.trim()
                 ?.lowercase(Locale.ROOT)?.takeIf { it in AUDIO_CODECS }
-            ?: if (answer.isDolbyAtmos) {
-                "eac3-joc"
-            } else if (DesktopModuleSource.qualityTier(answer.qualityText) == DesktopModuleSource.LOSSLESS) {
+            ?: if (DesktopModuleSource.qualityTier(answer.qualityText) == DesktopModuleSource.LOSSLESS) {
                 "flac"
             } else {
                 url.substringBefore('?').substringAfterLast('.')
@@ -803,19 +862,31 @@ internal object DesktopSourceFormats {
                 continue
             }
             when (val found = detect(body, attempt)) {
-                is DesktopDetectedFormat.Unsupported -> firstUnsupported = firstUnsupported ?: found
+                is DesktopDetectedFormat.Unsupported -> {
+                    if (found.reason == BITCHORD_AUTH_UNSUPPORTED_MESSAGE) {
+                        return@withContext Result.success(found)
+                    }
+                    firstUnsupported = firstUnsupported ?: found
+                }
                 else -> return@withContext Result.success(found)
             }
         }
 
         // Nothing readable was published.
-        if (DesktopAddonClient(base).probeSearch().isSuccess) {
+        val probe = DesktopAddonClient(base).probeSearch()
+        if (probe.isSuccess) {
             return@withContext Result.success(
                 DesktopDetectedFormat.Addon(manifest = synthesised(base), baseUrl = base),
             )
         }
         // Report what was actually found over a transport error from a URL the user never typed.
         firstUnsupported?.let { return@withContext Result.success(it) }
+        val probeFailure = probe.exceptionOrNull()
+        if (probeFailure is DesktopAddonAuthRequired) {
+            return@withContext Result.success(
+                DesktopDetectedFormat.Unsupported(probeFailure.message ?: BITCHORD_AUTH_UNSUPPORTED_MESSAGE),
+            )
+        }
         Result.failure(lastFailure ?: DesktopAddonUnavailable("Nothing answered at that address"))
     }
 
@@ -848,6 +919,8 @@ internal object DesktopSourceFormats {
             return when {
                 manifest.id.isBlank() ->
                     DesktopDetectedFormat.Unsupported("That JSON has no addon id, so it is not a manifest")
+                manifest.requiresBitChordAuth ->
+                    DesktopDetectedFormat.Unsupported(BITCHORD_AUTH_UNSUPPORTED_MESSAGE)
                 !manifest.isPlayable -> DesktopDetectedFormat.Unsupported(
                     "This addon declares ${manifest.resources.joinToString(", ")} — BitChord needs search",
                 )

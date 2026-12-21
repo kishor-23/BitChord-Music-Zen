@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.cursor.clickable
+import androidx.compose.foundation.clickable as plainClickable
+import com.music.bitchord.ui.screens.LocalDesktopCompactHeadings
 import com.music.bitchord.ui.icons.SfStyleIcons
 
 import com.music.bitchord.data.settings.PlayerLayout
@@ -34,11 +37,11 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
@@ -52,6 +55,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Spacer
@@ -754,10 +758,39 @@ fun NowPlayingScreen(
     val density = LocalDensity.current
     val haptics = rememberHaptics()
 
+    val videoEnabled by PlayerPlatform.host.musicVideoEnabled.collectAsStateWithLifecycle()
+    val selectedPlayerLayout by PlayerSettings.playerLayout.collectAsStateWithLifecycle()
+    val desktopVideo = videoEnabled && song.isVideo && PlayerPlatform.host.musicVideoFullscreen != null
+    val classicDesktopVideo = desktopVideo && selectedPlayerLayout != PlayerLayout.CENTERED
+    val centeredDesktopVideo = selectedPlayerLayout == PlayerLayout.CENTERED &&
+        desktopVideo &&
+        windowWidth >= 560.dp &&
+        windowHeight >= 420.dp
+    // Whether the picture has a frame on screen; initialized from any already-live
+    // surface (e.g. mini-player video) so re-entering fullscreen never reloads or flashes.
+    var videoRendered by remember(song.videoId) {
+        mutableStateOf(PlayerPlatform.host.isMusicVideoRendered(song.videoId))
+    }
+
     // Remote tracks whose art lives inside the file resolve it here, once —
     // every surface below reads the same value rather than each triggering
     // its own extraction.
-    val remoteArt = rememberRemoteArtworkUrl(song)
+    val rawRemoteArt = rememberRemoteArtworkUrl(song)
+    // Keep the music track's square cover art across an Audio -> Video version
+    // switch so Centered video loading blurs the music cover instead of flashing
+    // the YouTube video thumbnail.
+    val coverEntryKey: Any = song.queueEntryId ?: (song.title to song.artist)
+    var musicCoverArt by remember(coverEntryKey) {
+        mutableStateOf(if (!song.isVideo) rawRemoteArt else null)
+    }
+    if (!song.isVideo && rawRemoteArt != null) {
+        musicCoverArt = rawRemoteArt
+    }
+    val remoteArt = if (centeredDesktopVideo && !videoRendered && musicCoverArt != null) {
+        musicCoverArt
+    } else {
+        rawRemoteArt
+    }
     // This is produced by the palette's existing 128 px decode and cache. It
     // samples the upper band rather than the whole sleeve because that is what
     // lies beneath the status bar when the player expands to full bleed.
@@ -808,10 +841,9 @@ fun NowPlayingScreen(
     // itself (create/join) when there isn't one.
     val openListenTogetherMembers: () -> Unit = { showListenTogetherMembers = true }
 
-    val videoEnabled by PlayerPlatform.host.musicVideoEnabled.collectAsStateWithLifecycle()
-    val desktopVideo = videoEnabled && song.isVideo && PlayerPlatform.host.musicVideoFullscreen != null
     val syncedLyricsSetting by PlayerSettings.syncedLyrics.collectAsStateWithLifecycle()
-    val syncedLyricsEnabled = syncedLyricsSetting && !desktopVideo
+    val syncedLyricsEnabled = syncedLyricsSetting && !classicDesktopVideo
+    val hideLyricsPreview by PlayerSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     // A lambda, not a value: read by the lyric strip and panel in scopes of
     // their own, so a tick recomposes them and not the player around them.
@@ -866,8 +898,6 @@ fun NowPlayingScreen(
             it.copy(url = tall, fallbackUrl = it.url, portraitUrl = null)
         } else it
     }
-    // Whether the picture has a frame on screen; the still frame shows until then.
-    var videoRendered by remember(song.videoId) { mutableStateOf(false) }
     // The picture's shape, read only at layout (see the sleeve's card rect), so
     // a new aspect re-lays the sleeve out without recomposing the player.
     val videoAspectState = PlayerPlatform.host.musicVideoAspect.collectAsStateWithLifecycle()
@@ -909,7 +939,6 @@ fun NowPlayingScreen(
     // v1.5's backdrop, kept behind a switch — see [PlayerSettings.legacyMeshGradient].
     val legacyMesh by PlayerSettings.legacyMeshGradient.collectAsStateWithLifecycle()
     val selectedPlayerTheme by PlayerSettings.playerTheme.collectAsStateWithLifecycle()
-    val selectedPlayerLayout by PlayerSettings.playerLayout.collectAsStateWithLifecycle()
     // Keep Android's pre-existing Legacy toggle working; desktop uses the three-way setting.
     val playerBackdropTheme = if (legacyMesh) PlayerTheme.LEGACY else selectedPlayerTheme
     // The backdrop's colours, taken off the artwork's own arrangement rather
@@ -948,7 +977,7 @@ fun NowPlayingScreen(
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.QUEUE)
     }
     var lyricsOpen by remember {
-        mutableStateOf(!desktopVideo && restoredPlayerScreen == LastPlayerScreen.LYRICS)
+        mutableStateOf(!classicDesktopVideo && restoredPlayerScreen == LastPlayerScreen.LYRICS)
     }
     val queueSlide = remember { mutableFloatStateOf(0f) }
     // Expensive, song-scoped preparation is deliberately staggered. The small
@@ -976,8 +1005,11 @@ fun NowPlayingScreen(
     LaunchedEffect(queueOpen) { if (!queueOpen) queueScrolling = false }
     val panelScrolling = lyricsScrolling || queueScrolling
     var lyricsControlsOpen by remember {
-        mutableStateOf(!desktopVideo && restoredPlayerScreen == LastPlayerScreen.LYRICS)
+        mutableStateOf(!classicDesktopVideo && restoredPlayerScreen == LastPlayerScreen.LYRICS)
     }
+    val karaokeFeature by PlayerSettings.karaokeFeature.collectAsStateWithLifecycle()
+    // Each tap or slide on Karaoke's controls, which restarts the wait before they hide.
+    var lyricsControlsTouches by remember { mutableIntStateOf(0) }
     var queueControlsOpen by remember { mutableStateOf(true) }
     // Shared with Spotify's title placement below. The deck and credits must
     // read one clock: the weighted region changes size as this value moves, so
@@ -1003,11 +1035,11 @@ fun NowPlayingScreen(
     // controls from a LaunchedEffect left one composed frame where lyrics were
     // open but the half-player was not, so every trip into lyrics briefly
     // started an exit animation and reversed it on the following frame.
-    LaunchedEffect(desktopVideo) {
-        if (desktopVideo) { lyricsOpen = false; lyricsControlsOpen = false }
+    LaunchedEffect(classicDesktopVideo) {
+        if (classicDesktopVideo) { lyricsOpen = false; lyricsControlsOpen = false }
     }
     val openLyrics: () -> Unit = openLyrics@ {
-        if (desktopVideo) return@openLyrics
+        if (classicDesktopVideo) return@openLyrics
         lyricsControlsOpen = true
         lyricsOpen = true
         queueOpen = false
@@ -1213,8 +1245,16 @@ fun NowPlayingScreen(
     // Never while a finger is on the scrubber or the volume bar: those are the
     // two controls that are *being used* while nothing else on screen moves,
     // and timing out underneath them would take the thing away mid-gesture.
-    LaunchedEffect(lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging) {
-        if (lyricsOpen && lyricsControlsOpen && !scrub.scrubbing && !volume.dragging) {
+    // Nor while Karaoke's mic is spinning: the wait starts once it is ready, so
+    // the stem sliders are there to be reached when it is. Touching those
+    // restarts it, as scrolling up does.
+    val karaokeOn by PlayerSettings.karaokeEnabled.collectAsStateWithLifecycle()
+    val karaokeStatus by PlayerSettings.karaokeStatus.collectAsStateWithLifecycle()
+    val karaokePreparing = karaokeOn && karaokeStatus == KaraokeStatus.Preparing
+    LaunchedEffect(
+        lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging, karaokePreparing, lyricsControlsTouches,
+    ) {
+        if (lyricsOpen && lyricsControlsOpen && !scrub.scrubbing && !volume.dragging && !karaokePreparing) {
             delay(LYRICS_CONTROLS_IDLE_MS)
             lyricsControlsOpen = false
         }
@@ -1591,6 +1631,7 @@ fun NowPlayingScreen(
             onOpenOutput = openAnchoredAudioOutput,
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,
+            audioOutputOpen = showAudioOutput,
         )
         // Keep the current output caption visible in every state.
         Spacer(Modifier.height(18.dp))
@@ -1685,7 +1726,7 @@ fun NowPlayingScreen(
     // sleeve never has to get out of anything's way.
     val desktopVideoFullscreen = PlayerPlatform.host.musicVideoFullscreen?.collectAsStateWithLifecycle()?.value
     val landscape = landscapePlayerAvailable(windowWidth, windowHeight) &&
-        !(videoMode && desktopVideoFullscreen == false)
+        (!(videoMode && desktopVideoFullscreen == false) || centeredDesktopVideo)
     // Tablet-sized players use the full-cover blur in all three states. On a
     // phone only the lyrics and queue replace the main player's seam-aware,
     // reflected mesh; the main player deliberately keeps its existing look.
@@ -1816,16 +1857,15 @@ fun NowPlayingScreen(
     // fixed white, see [LocalPlayerTint].
     // Back to plain white while a Spotify Canvas fills the screen: the video
     // is the backdrop then, not the sleeve the tint was read from.
+    val disableBlendEffects by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val playerTint by animateColorAsState(
-        targetValue = if (spotifyCanvasPresentation) Color.White else artworkTint,
+        targetValue = if (spotifyCanvasPresentation || disableBlendEffects) Color.White else artworkTint,
         animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "playerTint",
     )
-    val reduceBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     // Mobile uses additive white chrome for titles, artists and captions. Keep it
-    // scoped to the player and avoid extra graphics layers when Reduce Blur is on
-    // or a full-screen music video is the backdrop.
-    val chrome = mobileTextChrome && !reduceBlur && !videoMode
+    // scoped to the player and controlled independently via Disable blend effects.
+    val chrome = mobileTextChrome && !disableBlendEffects && !videoMode
     val reducePlayerMotion by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     CompositionLocalProvider(
         LocalPlayerTint provides playerTint,
@@ -1872,20 +1912,10 @@ fun NowPlayingScreen(
                     )
                 },
                 romanizationToggle = {
-                    RomanizationToggleButton(
-                        state = lyricsTranslation.romanizationState,
-                        showingRomanization = lyricsTranslation.showingRomanization,
-                        enabled = !lyrics.isNullOrEmpty(),
-                        onClick = lyricsTranslation.toggleRomanization,
-                    )
+                    LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = true)
                 },
                 translationToggle = {
-                    TranslationToggleButton(
-                        state = lyricsTranslation.translationState,
-                        showingTranslation = lyricsTranslation.showingTranslation,
-                        enabled = !lyrics.isNullOrEmpty(),
-                        onClick = lyricsTranslation.toggleTranslation,
-                    )
+                    LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = false)
                 },
             ) { panelModifier ->
                 LyricsTranslationMotion(
@@ -1923,7 +1953,7 @@ fun NowPlayingScreen(
                 }
             }
         }
-        if (videoMode && desktopVideoFullscreen == false && windowWidth >= 560.dp && windowHeight >= 420.dp) {
+        if (!centeredDesktopVideo && videoMode && desktopVideoFullscreen == false && windowWidth >= 560.dp && windowHeight >= 420.dp) {
             Box(modifier.fillMaxSize().then(dockHost)) {
                 fullArtworkBlurContent(Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)))
@@ -1962,13 +1992,13 @@ fun NowPlayingScreen(
                         DesktopVideoQueue(queue, queueIndex, autoplayEnabled, controlsLocked,
                             onJumpTo, onRemoveFromQueue, onMoveInQueue, onClearQueue,
                             onDragActiveChange = onQueueDragActiveChange,
-                            modifier = Modifier.fillMaxSize())
+                            modifier = Modifier.fillMaxSize(), isPlaying = isPlaying)
                     },
                     panelActions = playerActions,
                 )
                 playerOverlays()
             }
-        } else if (landscape && videoMode) {
+        } else if (!centeredDesktopVideo && landscape && videoMode) {
             val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
             val transitionWindow by PlayerSettings.smartTransitionWindow.collectAsStateWithLifecycle()
             Box(modifier = modifier.fillMaxSize().then(dockHost)) {
@@ -2096,14 +2126,11 @@ fun NowPlayingScreen(
                     val backdropModifier = backgroundModifier.hazeSource(playerHaze)
                     Box(backdropModifier) {
                         when (playerBackdropTheme) {
-                            PlayerTheme.DEFAULT ->
-                                if (artMesh != null) {
-                                    ArtworkMeshBackdrop(
-                                        mesh = artMesh,
-                                        seam = 0.dp,
-                                        modifier = Modifier.matchParentSize(),
-                                    )
-                                } else fullArtworkBlurContent(Modifier.matchParentSize())
+                            PlayerTheme.DEFAULT -> ArtworkMeshBackdrop(
+                                mesh = artMesh,
+                                seam = 0.dp,
+                                modifier = Modifier.matchParentSize(),
+                            )
                             PlayerTheme.LEGACY -> MeshGradientBackground(
                                 palette = rememberArtworkColors(remoteArt, canvasFrame),
                                 trackKey = song.videoId,
@@ -2176,7 +2203,7 @@ fun NowPlayingScreen(
                             }
                             // With a panel up the sleeve is the way back to
                             // the player, as the portrait thumbnail is.
-                            .clickable(
+                            .plainClickable(
                                 enabled = panelOpen,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -2237,7 +2264,7 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-                val landscapeLyricStrip: (@Composable () -> Unit)? = if (syncedLyricsEnabled) {
+                val landscapeLyricStrip: (@Composable () -> Unit)? = if (syncedLyricsEnabled && !hideLyricsPreview) {
                     {
                         Box(
                             modifier = Modifier.fillMaxWidth().height(lyricSlotHeight),
@@ -2268,7 +2295,9 @@ fun NowPlayingScreen(
                         onRemove = onRemoveFromQueue,
                         onMove = onMoveInQueue,
                         onClear = onClearQueue,
+                        isPlaying = isPlaying.takeIf { LocalDesktopCompactHeadings.current },
                         onDragActiveChange = onQueueDragActiveChange,
+                        showFourButtonControls = selectedPlayerLayout == PlayerLayout.CLASSIC,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -2306,54 +2335,128 @@ fun NowPlayingScreen(
                         queuePane = landscapeQueuePane,
                     )
 
-                    PlayerLayout.CENTERED -> CenteredLandscapePlayerLayout(
-                        pane = activePane,
-                        lyricsEnabled = !desktopVideo,
-                        queueButtonVisible = !desktopVideo,
-                        onToggleLyrics = toggleLyrics,
-                        onToggleQueue = toggleQueue,
-                        onOpenOutput = openAnchoredAudioOutput,
-                        background = landscapeBackground,
-                        artwork = landscapeArtworkSlot,
-                        header = { compact, active ->
-                            LandscapeTrackHeader(
-                                compact = compact,
-                                song = song,
-                                caption = null,
-                                onOpenCaption = openPlaybackOrigin,
-                                onOpenAlbum = onOpenAlbum,
-                                onOpenArtist = onOpenArtist,
-                                active = active,
-                                reduceMotion = reducePlayerMotion,
-                                actions = {
-                                    LandscapeTrackActions(song, signedIn, likeStatus, showRevertCue, onToggleLike, onOpenMenu)
-                                },
-                            )
-                        },
-                        lyricStrip = landscapeLyricStrip,
-                        scrubber = landscapeScrubber,
-                        transport = { compact ->
-                            CenteredTransportRow(
-                                isPlaying = isPlaying,
-                                isLoading = isLoading || audioVersionSwitching,
-                                previousEnabled = !controlsLocked &&
-                                    (hasPrevious || pastRestartPoint),
-                                nextEnabled = !controlsLocked && hasNext,
-                                shuffleEnabled = shuffleEnabled,
-                                repeatMode = repeatMode,
-                                onPrevious = onPrevious,
-                                onPlayPause = onPlayPause,
-                                onNext = onNext,
-                                onToggleShuffle = onToggleShuffle,
-                                onCycleRepeat = onCycleRepeat,
-                                compact = compact,
-                            )
-                        },
-                        volume = landscapeVolume,
-                        volumeLevel = { volume.level.value },
-                        lyricsPane = landscapeLyricsPane,
-                        queuePane = landscapeQueuePane,
-                    )
+                    PlayerLayout.CENTERED -> if (desktopVideoFullscreen != null && windowWidth >= 560.dp && windowHeight >= 420.dp) {
+                        CenteredMusicVideoLayout(
+                            videoActive = centeredDesktopVideo,
+                            videoRendered = videoRendered,
+                            pane = activePane,
+                            isPlaying = isPlaying,
+                            reduceMotion = reducePlayerMotion,
+                            onToggleLyrics = toggleLyrics,
+                            onToggleQueue = toggleQueue,
+                            onClosePane = {
+                                queueOpen = false
+                                closeLyrics()
+                            },
+                            onOpenQuality = { showVideoQuality = true },
+                            onOpenOutput = openAnchoredAudioOutput,
+                            audioOutputOpen = showAudioOutput,
+                            background = landscapeBackground,
+                            artwork = landscapeArtworkSlot,
+                            video = {
+                                if (centeredDesktopVideo) {
+                                    MusicVideoSurface(
+                                        videoId = song.videoId,
+                                        modifier = Modifier.fillMaxSize(),
+                                        fit = true,
+                                        onRenderedChanged = { videoRendered = it },
+                                    )
+                                }
+                            },
+                            header = { compact, active ->
+                                LandscapeTrackHeader(
+                                    compact = compact,
+                                    song = song,
+                                    caption = null,
+                                    onOpenCaption = openPlaybackOrigin,
+                                    onOpenAlbum = onOpenAlbum,
+                                    onOpenArtist = onOpenArtist,
+                                    active = active,
+                                    reduceMotion = reducePlayerMotion,
+                                    actions = {
+                                        LandscapeTrackActions(song, signedIn, likeStatus, showRevertCue, onToggleLike, onOpenMenu)
+                                    },
+                                )
+                            },
+                            lyricStrip = landscapeLyricStrip,
+                            scrubber = landscapeScrubber,
+                            transport = { compact ->
+                                CenteredTransportRow(
+                                    isPlaying = isPlaying,
+                                    isLoading = isLoading || audioVersionSwitching,
+                                    previousEnabled = !controlsLocked &&
+                                        (hasPrevious || pastRestartPoint),
+                                    nextEnabled = !controlsLocked && hasNext,
+                                    shuffleEnabled = shuffleEnabled,
+                                    repeatMode = repeatMode,
+                                    onPrevious = onPrevious,
+                                    onPlayPause = onPlayPause,
+                                    onNext = onNext,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    compact = compact,
+                                )
+                            },
+                            volume = landscapeVolume,
+                            volumeLevel = { volume.level.value },
+                            onVolumeChange = if (hideVolumeBar) null else onVolumeChange,
+                            onVolumeChangeFinished = onVolumeChangeFinished,
+                            lyricsPane = landscapeLyricsPane,
+                            queuePane = landscapeQueuePane,
+                        )
+                    } else {
+                        CenteredLandscapePlayerLayout(
+                            pane = activePane,
+                            lyricsEnabled = !classicDesktopVideo,
+                            queueButtonVisible = !classicDesktopVideo,
+                            onToggleLyrics = toggleLyrics,
+                            onToggleQueue = toggleQueue,
+                            onOpenOutput = openAnchoredAudioOutput,
+                            audioOutputOpen = showAudioOutput,
+                            background = landscapeBackground,
+                            artwork = landscapeArtworkSlot,
+                            header = { compact, active ->
+                                LandscapeTrackHeader(
+                                    compact = compact,
+                                    song = song,
+                                    caption = null,
+                                    onOpenCaption = openPlaybackOrigin,
+                                    onOpenAlbum = onOpenAlbum,
+                                    onOpenArtist = onOpenArtist,
+                                    active = active,
+                                    reduceMotion = reducePlayerMotion,
+                                    actions = {
+                                        LandscapeTrackActions(song, signedIn, likeStatus, showRevertCue, onToggleLike, onOpenMenu)
+                                    },
+                                )
+                            },
+                            lyricStrip = landscapeLyricStrip,
+                            scrubber = landscapeScrubber,
+                            transport = { compact ->
+                                CenteredTransportRow(
+                                    isPlaying = isPlaying,
+                                    isLoading = isLoading || audioVersionSwitching,
+                                    previousEnabled = !controlsLocked &&
+                                        (hasPrevious || pastRestartPoint),
+                                    nextEnabled = !controlsLocked && hasNext,
+                                    shuffleEnabled = shuffleEnabled,
+                                    repeatMode = repeatMode,
+                                    onPrevious = onPrevious,
+                                    onPlayPause = onPlayPause,
+                                    onNext = onNext,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    compact = compact,
+                                )
+                            },
+                            volume = landscapeVolume,
+                            volumeLevel = { volume.level.value },
+                            onVolumeChange = if (hideVolumeBar) null else onVolumeChange,
+                            onVolumeChangeFinished = onVolumeChangeFinished,
+                            lyricsPane = landscapeLyricsPane,
+                            queuePane = landscapeQueuePane,
+                        )
+                    }
                 }
                 playerOverlays()
             }
@@ -3715,6 +3818,7 @@ fun NowPlayingScreen(
                                             text = song.title,
                                             style = MaterialTheme.typography.titleLarge.copy(
                                                 fontSize = 20.sp,
+                                                letterSpacing = 0.3.sp,
                                             ),
                                             color = Color.White,
                                             enabled = scrolling,
@@ -3730,6 +3834,7 @@ fun NowPlayingScreen(
                                             // lead anywhere; the rest stay plain text.
                                             modifier = Modifier.opensPage(song.albumId, onOpenAlbum),
                                         )
+                                        Spacer(Modifier.height(4.dp))
                                         ArtistCreditsMarquee(
                                             text = song.artist,
                                             credits = remember(song.artist, song.artists, song.artistId) {
@@ -3738,6 +3843,7 @@ fun NowPlayingScreen(
                                             style = MaterialTheme.typography.titleLarge.copy(
                                                 fontWeight = FontWeight.W500,
                                                 fontSize = 20.sp,
+                                                letterSpacing = 0.25.sp,
                                             ),
                                             color = artistColor,
                                             enabled = scrolling,
@@ -3883,11 +3989,11 @@ fun NowPlayingScreen(
                                         .align(Alignment.BottomStart)
                                         .graphicsLayer { alpha = translateFade },
                                 ) {
-                                    RomanizationToggleButton(
-                                        state = lyricsTranslation.romanizationState,
-                                        showingRomanization = lyricsTranslation.showingRomanization,
-                                        enabled = translateShown && !lyrics.isNullOrEmpty(),
-                                        onClick = lyricsTranslation.toggleRomanization,
+                                    // Not tappable on the way out: a disc at 20%
+                                    // opacity is on its way to gone, not a target.
+                                    LyricsToggles(
+                                        lyricsTranslation, lyrics, karaokeFeature, left = true,
+                                        enabled = translateShown,
                                     )
                                 }
                                 Box(
@@ -3895,13 +4001,9 @@ fun NowPlayingScreen(
                                         .align(Alignment.BottomEnd)
                                         .graphicsLayer { alpha = translateFade },
                                 ) {
-                                    TranslationToggleButton(
-                                        state = lyricsTranslation.translationState,
-                                        showingTranslation = lyricsTranslation.showingTranslation,
-                                        // Not tappable on the way out: a disc at 20%
-                                        // opacity is on its way to gone, not a target.
-                                        enabled = translateShown && !lyrics.isNullOrEmpty(),
-                                        onClick = lyricsTranslation.toggleTranslation,
+                                    LyricsToggles(
+                                        lyricsTranslation, lyrics, karaokeFeature, left = false,
+                                        enabled = translateShown, onKaraokeTouch = { lyricsControlsTouches++ },
                                     )
                                 }
                             }
@@ -3966,6 +4068,7 @@ fun NowPlayingScreen(
                                     onRemove = onRemoveFromQueue,
                                     onMove = onMoveInQueue,
                                     onClear = onClearQueue,
+                                    isPlaying = isPlaying.takeIf { LocalDesktopCompactHeadings.current },
                                     onScrollingChange = { queueScrolling = it },
                                     onDragActiveChange = onQueueDragActiveChange,
                                     collapsePlayerOnScroll = true,
@@ -4025,14 +4128,24 @@ fun NowPlayingScreen(
                     //
                     // Switched off in Settings it goes entirely, rather than sitting
                     // there saying no lyrics were found: none were looked for. It is
-                    // accompanied by a dedicated lyrics button in the bottom row. Its
-                    // one-line slot remains, invisibly, so opening lyrics cannot grow
-                    // the half-player merely to make room for the source label.
+                    // accompanied by a dedicated lyrics button in the bottom row. The
+                    // settings switch counts synced lyrics being off as hidden too,
+                    // so the slot collapses in either case and the scrubber sits where
+                    // the line was; opening the lyrics panel grows the deck back to
+                    // make room for the source label.
+                    val lyricsPreviewHidden = hideLyricsPreview || !syncedLyricsEnabled
+                    val lyricSlot by animateDpAsState(
+                        targetValue = if (lyricsPreviewHidden && !lyricsOpen) 0.dp else lyricSlotHeight,
+                        label = "lyricSlot",
+                    )
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(lyricSlotHeight),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(lyricSlot)
+                            .then(if (lyricSlot < lyricSlotHeight) Modifier.clipToBounds() else Modifier),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (!lyricsOpen && syncedLyricsEnabled) {
+                        if (!lyricsOpen && !lyricsPreviewHidden) {
                             CurrentLyricStrip(
                                 lines = lyricsTranslation.displayedLyrics,
                                 trackKey = song.videoId,
@@ -4046,17 +4159,6 @@ fun NowPlayingScreen(
                                 // the queue behind it the same way the "Up next" glyph
                                 // closes lyrics behind the queue.
                                 onClick = openLyrics,
-                            )
-                        }
-                        if (!lyricsOpen && !syncedLyricsEnabled) {
-                            Text(
-                                text = "\u00A0",
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .offset(y = 6.dp)
-                                    .padding(vertical = 4.dp),
                             )
                         }
                         if (lyricsOpen) {

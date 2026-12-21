@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.cursor.IconButton
+import com.music.bitchord.ui.cursor.clickable
 import com.music.bitchord.desktop.icons.DesktopIcons
 
 import com.music.bitchord.ui.screens.desktopTopScrollFade
@@ -9,7 +11,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -33,10 +34,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -85,85 +86,123 @@ internal fun DesktopReplayPage(
     onPlaySong: (Song) -> Unit,
     onOpenArtist: (String) -> Unit,
     contentPadding: PaddingValues,
+    onBack: () -> Unit,
 ) {
     val replayListState = rememberLazyListState()
-    // The mesh behind this page is painted by the frame, so the chrome is tinted by it too.
-    Box(Modifier.fillMaxSize().background(DesktopTheme.palette.replaySurface)) {
-        LazyColumn(
-            state = replayListState,
-            modifier = Modifier.fillMaxSize().desktopTopScrollFade(replayListState),
-            contentPadding = contentPadding,
-        ) {
-            item("heading") {
-                // No arrow of its own: the top bar's back is the way out, as the gesture is on
-                // Android.
-                Spacer(Modifier.height(8.dp))
-                Column {
-                    Column(Modifier.padding(horizontal = GUTTER)) {
-                        Spacer(Modifier.height(20.dp))
-                        Text(
-                            DesktopStrings["replay", "Replay"],
-                            style = MaterialTheme.typography.displayMedium,
-                            fontWeight = FontWeight.W800,
-                            color = DesktopForeground,
-                        )
-                        Text(
-                            summary.label.ifBlank { period.chip },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = DesktopForeground.copy(alpha = 0.6f),
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        PeriodPicker(period, onPeriodChange)
-                        Spacer(Modifier.height(18.dp))
+    val isScrolled by remember(replayListState) {
+        derivedStateOf {
+            replayListState.firstVisibleItemIndex > 0 || replayListState.firstVisibleItemScrollOffset > 8
+        }
+    }
+    val linuxImmersive = LocalDesktopLinuxImmersive.current
+    val linuxHeaderActive = linuxImmersive.active && !linuxImmersive.legacyTopBar
+    DesktopSubPageTopBarHost(
+        title = DesktopStrings["replay", "Replay"],
+        canGoBack = true,
+        onBack = onBack,
+        scrolled = isScrolled,
+        enabled = !linuxHeaderActive,
+        backdropColor = DesktopTheme.palette.replaySurface,
+    ) {
+        // The mesh behind this page is painted by the frame, so the chrome is tinted by it too.
+        Column(Modifier.fillMaxSize().background(DesktopTheme.palette.replaySurface)) {
+            if (linuxHeaderActive) {
+                DesktopImmersivePageHeader(title = DesktopStrings["replay", "Replay"])
+            }
+            LazyColumn(
+                state = replayListState,
+                modifier = Modifier.fillMaxWidth().weight(1f).desktopTopScrollFade(
+                    replayListState,
+                    if (linuxHeaderActive) 34.dp else desktopAppleTopBarFadeHeight(),
+                ),
+                contentPadding = PaddingValues(
+                    top = if (linuxHeaderActive) 0.dp else 40.dp,
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
+            ) {
+                item("heading") {
+                    // No arrow of its own: the top bar's back is the way out, as the gesture is on
+                    // Android.
+                    if (!linuxHeaderActive) Spacer(Modifier.height(8.dp))
+                    Column {
+                        Column(Modifier.padding(horizontal = GUTTER)) {
+                            if (!linuxHeaderActive) {
+                                Spacer(Modifier.height(20.dp))
+                                Text(
+                                    DesktopStrings["replay", "Replay"],
+                                    style = MaterialTheme.typography.displayMedium,
+                                    fontWeight = FontWeight.W800,
+                                    color = DesktopForeground,
+                                )
+                            } else {
+                                Spacer(Modifier.height(4.dp))
+                            }
+                            Text(
+                                summary.label.ifBlank { period.chip },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = DesktopForeground.copy(alpha = 0.6f),
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            PeriodPicker(period, onPeriodChange)
+                            Spacer(Modifier.height(18.dp))
+                        }
                     }
                 }
-            }
 
-            if (summary.isEmpty) {
-                item("empty") { EmptyReplay(period) }
-                return@LazyColumn
-            }
+                if (summary.isEmpty) {
+                    item("empty") { EmptyReplay(period) }
+                    return@LazyColumn
+                }
 
-            item("cards") {
-                DesktopScrollableRow(gutter = GUTTER, spacing = 12.dp) {
-                    items(summary.heroCards(), key = { it.label }) { card ->
-                        ReplayCreditCard(
-                            label = card.label,
-                            value = card.value,
-                            detail = card.detail,
-                            artworkUrl = card.artworkUrl,
-                            holder = holder,
-                            memberSince = summary.memberSince(),
-                            onClick = {},
-                            lightMode = DesktopTheme.isLight,
-                            modifier = Modifier.width(300.dp),
-                        )
+                item("cards") {
+                    DesktopScrollableRow(gutter = GUTTER, spacing = 12.dp) {
+                        items(summary.heroCards(), key = { it.label }) { card ->
+                            ReplayCreditCard(
+                                label = card.label,
+                                value = card.value,
+                                detail = card.detail,
+                                artworkUrl = card.artworkUrl,
+                                holder = holder,
+                                memberSince = summary.memberSince(),
+                                onClick = {},
+                                lightMode = DesktopTheme.isLight,
+                                modifier = Modifier.width(300.dp),
+                            )
+                        }
                     }
                 }
+
+                chart(
+                    key = "songs",
+                    title = DesktopStrings["top_songs", "Top Songs"],
+                    rows = summary.songRows(CHART_LENGTH),
+                    onClick = { index -> summary.songs.getOrNull(index)?.let { onPlaySong(it.song) } },
+                )
+                chart(
+                    key = "artists",
+                    title = DesktopStrings["top_artists", "Top Artists"],
+                    rows = summary.artistRows(CHART_LENGTH),
+                    circular = true,
+                    onClick = { index -> summary.artists.getOrNull(index)?.let { onOpenArtist(it.title) } },
+                )
+                chart(
+                    key = "albums",
+                    title = DesktopStrings["top_albums", "Top Albums"],
+                    rows = summary.albumRows(CHART_LENGTH),
+                    onClick = {},
+                )
+                if (summary.genres.isNotEmpty()) {
+                    chart(
+                        key = "genres",
+                        title = DesktopStrings["top_genres", "Top Genres"],
+                        rows = summary.genreRows(CHART_LENGTH),
+                        onClick = {},
+                    )
+                }
+
+                item("habits") { Habits(summary) }
+                item("tail") { Spacer(Modifier.height(32.dp)) }
             }
-
-            chart(
-                key = "songs",
-                title = DesktopStrings["top_songs", "Top Songs"],
-                rows = summary.songRows(CHART_LENGTH),
-                onClick = { index -> summary.songs.getOrNull(index)?.let { onPlaySong(it.song) } },
-            )
-            chart(
-                key = "artists",
-                title = DesktopStrings["top_artists", "Top Artists"],
-                rows = summary.artistRows(CHART_LENGTH),
-                circular = true,
-                onClick = { index -> summary.artists.getOrNull(index)?.let { onOpenArtist(it.title) } },
-            )
-            chart(
-                key = "albums",
-                title = DesktopStrings["top_albums", "Top Albums"],
-                rows = summary.albumRows(CHART_LENGTH),
-                onClick = {},
-            )
-
-            item("habits") { Habits(summary) }
-            item("tail") { Spacer(Modifier.height(32.dp)) }
         }
     }
 }
@@ -220,7 +259,7 @@ private fun LazyListScope.chart(
             modifier = Modifier.padding(start = GUTTER, end = GUTTER, top = 8.dp, bottom = 10.dp),
         )
     }
-    items(rows, key = { "$key-${it.key}" }) { row ->
+    items(rows, key = { "$key-${it.rank}-${it.key}" }) { row ->
         ChartRow(row, circular, playable = key == "songs") { onClick(row.rank - 1) }
     }
     item("$key-gap") { Spacer(Modifier.height(20.dp)) }
@@ -247,6 +286,7 @@ private fun ChartRow(row: DesktopReplayRow, circular: Boolean, playable: Boolean
                 px = ROW_ART_PX,
                 hoverMode = if (playable) ArtworkHoverMode.DARKEN_AND_PLAY else ArtworkHoverMode.DARKEN_ONLY,
                 hovered = rowHovered,
+                isPlaying = playable && hasActivePlayback(row.key, row.title, row.subtitle),
             )
         } else {
             InitialTile(row.title, 48.dp, shape)
@@ -469,6 +509,9 @@ internal fun DesktopReplaySummary.artistRows(limit: Int): List<DesktopReplayRow>
 
 internal fun DesktopReplaySummary.albumRows(limit: Int): List<DesktopReplayRow> =
     albums.take(limit).mapIndexed { index, entry -> entry.toRow(index) }
+
+internal fun DesktopReplaySummary.genreRows(limit: Int): List<DesktopReplayRow> =
+    genres.take(limit).mapIndexed { index, entry -> entry.toRow(index) }
 
 private fun DesktopRankedEntry.toRow(index: Int) = DesktopReplayRow(
     key = title,

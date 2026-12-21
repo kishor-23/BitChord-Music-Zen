@@ -1,6 +1,8 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.cursor.clickable
 import com.music.bitchord.ui.icons.SfStyleIcons
+import com.music.bitchord.ui.screens.desktopSmoothWheelScroll
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -15,16 +17,17 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.abs
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -100,6 +103,25 @@ data class QueuePanelColors(
 )
 
 val LocalQueuePanelColors = staticCompositionLocalOf { QueuePanelColors() }
+
+/** Desktop injects its actual Settings switch; mobile keeps its existing queue presentation. */
+val LocalDesktopQueueAutoplaySwitch =
+    staticCompositionLocalOf<(@Composable (Boolean, Boolean, Boolean) -> Unit)?> { null }
+
+/** Desktop Queue Redesign pill controls state (Layout A: AutoPlay/AutoMix; Layout B: Shuffle/Repeat/AutoPlay/AutoMix). */
+data class DesktopQueueControls(
+    val autoplayEnabled: Boolean,
+    val onToggleAutoplay: () -> Unit,
+    val automixEnabled: Boolean,
+    val onToggleAutomix: () -> Unit,
+    val shuffleEnabled: Boolean,
+    val onToggleShuffle: () -> Unit,
+    val repeatMode: Int,
+    val onCycleRepeat: () -> Unit,
+    val controlsLocked: Boolean,
+)
+
+val LocalDesktopQueueControls = staticCompositionLocalOf<DesktopQueueControls?> { null }
 
 /**
  * Swallows whatever scroll the queue list itself didn't use. The player is a
@@ -228,9 +250,10 @@ fun DesktopVideoQueue(
     queue: List<Song>, currentIndex: Int, autoplayEnabled: Boolean, controlsLocked: Boolean,
     onJumpTo: (Int) -> Unit, onRemove: (Int) -> Unit, onMove: (Int, Int) -> Unit,
     onClear: () -> Unit, onDragActiveChange: (Boolean) -> Unit = {}, modifier: Modifier = Modifier,
+    isPlaying: Boolean = false,
 ) = InlineQueue(queue, currentIndex, autoplayEnabled, controlsLocked, onJumpTo, onRemove,
     onMove, onClear, onDragActiveChange = onDragActiveChange,
-    modifier = modifier.padding(horizontal = 18.dp), showTitle = false, edgeToEdge = false)
+    modifier = modifier.padding(horizontal = 18.dp), showTitle = false, edgeToEdge = false, isPlaying = isPlaying)
 
 @Composable
 internal fun InlineQueue(
@@ -256,8 +279,13 @@ internal fun InlineQueue(
     /** The desktop side panel supplies the shared Lyrics / Queue / Now playing header. */
     showTitle: Boolean = true,
     edgeToEdge: Boolean = true,
+    isPlaying: Boolean? = null,
+    translucentAutoplaySwitch: Boolean = true,
+    showFourButtonControls: Boolean = false,
 ) {
     val colors = LocalQueuePanelColors.current
+    val autoplaySwitch = LocalDesktopQueueAutoplaySwitch.current
+    val desktopControls = LocalDesktopQueueControls.current
     val listState = rememberLazyListState()
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect(onScrollingChange)
@@ -276,6 +304,11 @@ internal fun InlineQueue(
         ?: contextSong?.albumName?.takeIf { it.isNotBlank() }
         ?: nowPlaying?.song?.playbackSource?.takeIf { it.isNotBlank() }
         ?: nowPlaying?.song?.albumName?.takeIf { it.isNotBlank() }
+    val playingFrom = nowPlaying?.song?.let { song ->
+        song.playbackSource?.takeIf { it.isNotBlank() }
+            ?: song.radioName?.takeIf { it.isNotBlank() }
+            ?: contextTitle
+    }
 
     // Back to the top on a track change — snapped the first time, animated
     // after — but never mid-drag, which would pull the list from under the finger.
@@ -292,7 +325,22 @@ internal fun InlineQueue(
         }
     }
 
+    val sourceLabel: @Composable () -> Unit = {
+        if (autoplaySwitch != null && nowPlaying != null) {
+            Text(
+                text = stringResource(Res.string.playing_from, playingFrom ?: stringResource(Res.string.queue)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+            )
+        }
+    }
     Column(modifier.fillMaxWidth()) {
+        // The regular desktop sidebar already owns its Queue header.
+        // Desktop Queue Redesign moves "Playing from ..." below "Continue Playing".
+        if (desktopControls == null && !showTitle) sourceLabel()
         if (showTitle || tracks.user.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -314,6 +362,7 @@ internal fun InlineQueue(
             }
             Spacer(Modifier.height(4.dp))
         }
+        if (desktopControls == null && showTitle) sourceLabel()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -324,6 +373,7 @@ internal fun InlineQueue(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .desktopSmoothWheelScroll(listState)
                     // Without this the sheet treats the list's leftover scroll as a
                     // drag on itself and slides the whole player away.
                     .nestedScroll(keepScroll)
@@ -341,6 +391,7 @@ internal fun InlineQueue(
                         InlineQueueRow(
                             song = nowPlaying.song,
                             isCurrent = true,
+                            isPlaying = isPlaying,
                             onClick = { onJumpTo(nowPlaying.timelineIndex) },
                             onRemove = { onRemove(nowPlaying.timelineIndex) },
                             locked = controlsLocked,
@@ -372,9 +423,26 @@ internal fun InlineQueue(
                     }
                     queueSection(tracks.context, QueueSection.CONTEXT, drag, controlsLocked, onJumpTo, onRemove)
                 }
-                if (autoplayEnabled || tracks.autoplay.isNotEmpty()) {
+                // Keep the desktop header visible when off so the setting is reversible.
+                if (desktopControls != null || autoplaySwitch != null || autoplayEnabled || tracks.autoplay.isNotEmpty()) {
                     item(key = "autoplay-heading") {
-                        AutoplayHeading(hasTracks = tracks.autoplay.isNotEmpty(), modifier = queueMotion())
+                        if (desktopControls != null) {
+                            ContinuePlayingSectionHeader(
+                                controls = desktopControls,
+                                showFourButtonControls = showFourButtonControls,
+                                playingFrom = playingFrom,
+                                modifier = queueMotion(),
+                            )
+                        } else {
+                            AutoplayHeading(
+                                hasTracks = tracks.autoplay.isNotEmpty(),
+                                autoplayEnabled = autoplayEnabled,
+                                modifier = queueMotion(),
+                                toggle = if (autoplaySwitch != null) {
+                                    { autoplaySwitch(autoplayEnabled, !controlsLocked, translucentAutoplaySwitch) }
+                                } else null,
+                            )
+                        }
                     }
                     queueSection(tracks.autoplay, QueueSection.AUTOPLAY, drag, controlsLocked, onJumpTo, onRemove)
                 }
@@ -468,7 +536,171 @@ private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> U
 }
 
 @Composable
-private fun AutoplayHeading(hasTracks: Boolean, modifier: Modifier = Modifier) {
+private fun ContinuePlayingSectionHeader(
+    controls: DesktopQueueControls,
+    showFourButtonControls: Boolean,
+    playingFrom: String?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalQueuePanelColors.current
+    val enabled = !controls.controlsLocked
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp, bottom = 10.dp),
+    ) {
+        if (showFourButtonControls) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QueueModePillButton(
+                    icon = BitChordIcons.Shuffle,
+                    label = null,
+                    contentDescription = stringResource(
+                        if (controls.shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off,
+                    ),
+                    active = controls.shuffleEnabled,
+                    enabled = enabled,
+                    onClick = controls.onToggleShuffle,
+                    modifier = Modifier.weight(1f),
+                )
+                QueueModePillButton(
+                    icon = if (controls.repeatMode == RepeatModes.ONE) BitChordIcons.RepeatOne else BitChordIcons.Repeat,
+                    label = null,
+                    contentDescription = when (controls.repeatMode) {
+                        RepeatModes.ONE -> stringResource(Res.string.repeat_one)
+                        RepeatModes.ALL -> stringResource(Res.string.repeat_all)
+                        else -> stringResource(Res.string.repeat_off)
+                    },
+                    active = controls.repeatMode != RepeatModes.OFF,
+                    enabled = enabled,
+                    onClick = controls.onCycleRepeat,
+                    modifier = Modifier.weight(1f),
+                )
+                QueueModePillButton(
+                    icon = BitChordIcons.Infinity,
+                    label = null,
+                    contentDescription = stringResource(Res.string.autoplay),
+                    active = controls.autoplayEnabled,
+                    enabled = enabled,
+                    onClick = controls.onToggleAutoplay,
+                    modifier = Modifier.weight(1f),
+                )
+                QueueModePillButton(
+                    icon = BitChordIcons.AutoMix,
+                    label = null,
+                    contentDescription = "AutoMix",
+                    active = controls.automixEnabled,
+                    enabled = enabled,
+                    onClick = controls.onToggleAutomix,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                QueueModePillButton(
+                    icon = BitChordIcons.Infinity,
+                    label = stringResource(Res.string.autoplay),
+                    contentDescription = stringResource(Res.string.autoplay),
+                    active = controls.autoplayEnabled,
+                    enabled = enabled,
+                    onClick = controls.onToggleAutoplay,
+                    modifier = Modifier.weight(1f),
+                )
+                QueueModePillButton(
+                    icon = BitChordIcons.AutoMix,
+                    label = "AutoMix",
+                    contentDescription = "AutoMix",
+                    active = controls.automixEnabled,
+                    enabled = enabled,
+                    onClick = controls.onToggleAutomix,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Continue Playing",
+            style = MaterialTheme.typography.titleMedium,
+            color = colors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = stringResource(Res.string.playing_from, playingFrom ?: stringResource(Res.string.queue)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun QueueModePillButton(
+    icon: ImageVector,
+    label: String?,
+    contentDescription: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalQueuePanelColors.current
+    val bg by animateColorAsState(
+        targetValue = if (active) Color(0xFFE5E0E0) else colors.primary.copy(alpha = 0.13f),
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "queueModePillBg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (active) Color(0xFF161414) else colors.primary.copy(alpha = 0.92f),
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "queueModePillContent",
+    )
+    val shape = RoundedCornerShape(percent = 50)
+    Row(
+        modifier = modifier
+            .height(36.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(shape)
+            .background(bg, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = if (label != null) 12.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = contentColor,
+            modifier = Modifier.size(18.dp),
+        )
+        if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AutoplayHeading(
+    hasTracks: Boolean,
+    modifier: Modifier = Modifier,
+    autoplayEnabled: Boolean = true,
+    toggle: (@Composable () -> Unit)? = null,
+) {
     val colors = LocalQueuePanelColors.current
     Row(
         modifier = modifier
@@ -483,7 +715,7 @@ private fun AutoplayHeading(hasTracks: Boolean, modifier: Modifier = Modifier) {
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(8.dp))
-        Column {
+        Column(modifier = if (toggle != null) Modifier.weight(1f) else Modifier) {
             Text(
                 text = stringResource(Res.string.autoplay),
                 style = MaterialTheme.typography.titleMedium,
@@ -491,11 +723,19 @@ private fun AutoplayHeading(hasTracks: Boolean, modifier: Modifier = Modifier) {
             )
             Text(
                 text = stringResource(
-                    if (hasTracks) Res.string.autoplay_queue_description else Res.string.autoplay_empty_description,
+                    when {
+                        toggle != null && !autoplayEnabled -> Res.string.autoplay_off
+                        hasTracks -> Res.string.autoplay_queue_description
+                        else -> Res.string.autoplay_empty_description
+                    },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.secondary,
             )
+        }
+        if (toggle != null) {
+            Spacer(Modifier.width(12.dp))
+            toggle()
         }
     }
 }
@@ -736,6 +976,7 @@ private fun InlineQueueRow(
     onClick: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    isPlaying: Boolean? = null,
     /** @see InlineQueue */
     locked: Boolean = false,
     /** Shows the handle; drags on it go to the callbacks below. */
@@ -801,7 +1042,8 @@ private fun InlineQueueRow(
             modifier = Modifier.trackArtSize(44.dp, song.isVideo).testTag("queue-art-${song.videoId}").thumbnailBorder(RoundedCornerShape(6.dp)),
             shape = RoundedCornerShape(6.dp),
             mode = ArtworkHoverMode.DARKEN_AND_PLAY,
-            hovered = rowHovered,
+            hovered = rowHovered && !locked,
+            isPlaying = isCurrent && isPlaying == true,
         ) {
             val artUrl = rememberRemoteArtworkUrl(song)
             RetryableAsyncImage(
@@ -827,7 +1069,7 @@ private fun InlineQueueRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (isCurrent) {
+        if (isCurrent && isPlaying == null) {
             Icon(
                 SfStyleIcons.GraphicEq,
                 contentDescription = stringResource(Res.string.now_playing),

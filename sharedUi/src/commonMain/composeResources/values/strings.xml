@@ -79,6 +79,8 @@
         <item>Almost found the words</item>
     </string-array>
     <string name="lyrics_not_available">Lyrics not available</string>
+    <string name="hide_lyrics_preview">Hide Lyrics Preview</string>
+    <string name="hide_lyrics_preview_subtitle">Hides the lyrics line on the main player screen</string>
     <string name="lyrics_offset">Lyrics offset</string>
     <string name="lyrics_offset_description">Positive values show lyrics later</string>
     <string name="lyrics_offset_reset">Reset</string>
@@ -96,6 +98,7 @@
     <string name="medium_quality">Medium Quality</string>
     <string name="mono">Mono</string>
     <string name="more">More</string>
+    <string name="card_open">Open</string>
     <string name="next_from">Next from: %1$s</string>
     <string name="next_in_queue">Next in queue</string>
     <string name="no_lyrics_for_track">No lyrics for this track</string>
@@ -282,4 +285,15 @@
     <string name="switch_to_list_view">Switch to list view</string>
     <string name="best_part">Best Part</string>
     <string name="best_part_description">Skip to the best part of the song</string>
+    <string name="automix_stopped_karaoke">Automix: paused while Karaoke is on</string>
+    <string name="karaoke_start">Sing along: turn the vocals down</string>
+    <string name="karaoke_stop">Stop singing along</string>
+    <string name="karaoke_preparing">Getting the vocals ready</string>
+    <string name="karaoke_not_on_output">Karaoke can’t change audio on this output</string>
+    <string name="karaoke_failed">Karaoke couldn’t read this song</string>
+    <string name="karaoke_stem_vocals">Vocals</string>
+    <string name="karaoke_stem_drums">Drums</string>
+    <string name="karaoke_stem_bass">Bass</string>
+    <string name="karaoke_stem_other">Instruments</string>
+    <string name="karaoke_device_too_slow">Karaoke needs a high-performance phone. This one isn’t fast enough to run it smoothly.</string>
 </resources>

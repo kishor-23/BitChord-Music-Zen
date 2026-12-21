@@ -1,11 +1,14 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.cursor.Button
+import com.music.bitchord.ui.cursor.OutlinedButton
+import com.music.bitchord.ui.cursor.TextButton
+import com.music.bitchord.ui.cursor.clickable
 import com.music.bitchord.desktop.icons.DesktopIcons
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +23,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +47,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -77,7 +81,7 @@ internal fun DesktopLastfmLoginDialog(onDismiss: () -> Unit) {
         }
     }
 
-    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 380) {
+    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 368) {
         DialogHeading(
             title = DesktopStrings["d_sign_in_to_last_fm", "Sign in to Last.fm"],
             message = error ?: "Your password is sent to Last.fm once and never stored.",
@@ -110,39 +114,35 @@ internal fun DesktopLastfmLoginDialog(onDismiss: () -> Unit) {
     }
 }
 
-/**
- * The `sp_dc` cookie Spotify Canvas needs.
- *
- * Android's `SpotifyCanvasAuthScreen`, with its four steps unchanged — they name a browser's
- * developer tools, which is where a desktop listener already is.
- */
 @Composable
-internal fun DesktopSpotifyCanvasDialog(onDismiss: () -> Unit, onSaved: (String) -> Unit) {
-    var token by remember { mutableStateOf(DesktopSpotifyToken.cookie()) }
+internal fun DesktopSpotifyAccountPage(
+    bottomScrollInset: Dp,
+    connected: Boolean,
+    onDismiss: () -> Unit,
+    onSaved: (String) -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    var manual by remember { mutableStateOf(false) }
+    var token by remember { mutableStateOf("") }
     var signingIn by remember { mutableStateOf(false) }
     var signInError by remember { mutableStateOf<String?>(null) }
-    val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    fun save() {
-        DesktopSpotifyToken.setCookie(token.trim())
-        onSaved(token.trim())
+    fun save(value: String) {
+        val cookie = value.trim()
+        if (cookie.isBlank()) return
+        DesktopSpotifyToken.setCookie(cookie)
+        onSaved(cookie)
+        manual = false
         onDismiss()
     }
 
     fun signIn() {
-        if (signingIn) return
-        signingIn = true
         signInError = null
+        signingIn = true
         scope.launch {
             runCatching { DesktopWebSignIn.captureSpotify() }
-                .onSuccess { captured ->
-                    token = captured
-                    DesktopSpotifyToken.setCookie(captured)
-                    onSaved(captured)
-                    onDismiss()
-                }
+                .onSuccess(::save)
                 .onFailure { failure ->
                     signInError = failure.message ?: "Could not sign in to Spotify"
                 }
@@ -150,65 +150,74 @@ internal fun DesktopSpotifyCanvasDialog(onDismiss: () -> Unit, onSaved: (String)
         }
     }
 
-    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 420) {
-        val page = LocalDesktopPanelIsPage.current
-        if (page) DesktopSettingsPageTitle(DesktopSettingsPage.SPOTIFY_CANVAS.title)
-        Column(
-            Modifier.fillMaxWidth()
-                .then(if (page) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier),
+    DesktopIntegrationPage("Spotify", bottomScrollInset) {
+        Text(
+            text = if (connected) "Connected. You can switch Spotify accounts here."
+                else "Sign in to load your playlists and Liked Songs. Playback uses YouTube Music.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = DesktopSecondary,
+        )
+        signInError?.let {
+            Text(it, modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = DesktopDestructive)
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = ::signIn,
+            enabled = !signingIn,
+            colors = ButtonDefaults.buttonColors(containerColor = DesktopForeground, contentColor = DesktopBackground),
         ) {
-            DialogHeading(
-                title = "Spotify account".takeUnless { page },
-                message = signInError ?: if (token.isNotBlank()) {
-                    "Connected. You can switch accounts or update your saved Spotify session here."
-                } else {
-                    "Connect your Spotify account to browse playlists and Liked Songs. Playback uses YouTube Music."
-                },
-                isError = signInError != null,
-            )
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = panelInset(22.dp)),
-                horizontalArrangement = Arrangement.Start,
-            ) {
-                TextButton(onClick = ::signIn, enabled = !signingIn) {
-                    Text(
-                        if (signingIn) "Waiting for Spotify sign-in…" else if (token.isNotBlank()) "Switch Spotify account" else "Sign in to Spotify",
-                        color = DesktopSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
+            Text(when {
+                signingIn -> "Waiting for Spotify sign-in…"
+                connected -> "Switch Spotify account"
+                else -> "Sign in with Spotify"
+            })
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                token = if (manual) "" else DesktopSpotifyToken.cookie()
+                manual = !manual
+            },
+            enabled = !signingIn,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = DesktopForeground),
+        ) {
+            Text(if (manual) "Hide token setup" else "Use sp_dc token")
+        }
+        if (manual) {
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             Text(
-                "Or connect manually: sign in at open.spotify.com, open Developer Tools → Application → Cookies, then paste the value of the sp_dc cookie below.",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = panelInset(22.dp), vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
+                "Open Spotify in your browser and sign in. Copy the sp_dc cookie from Developer Tools → Application → Cookies.",
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = DesktopSecondary,
             )
-            Spacer(Modifier.height(12.dp))
             DialogField(
                 value = token,
                 onValueChange = { token = it },
                 placeholder = DesktopStrings["spdc_token", "sp_dc token"],
+                enabled = !signingIn,
                 isPassword = true,
-                onSubmit = ::save,
+                onSubmit = { if (!signingIn) save(token) },
                 modifier = Modifier.focusRequester(focus),
             )
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = panelInset(22.dp)),
-                horizontalArrangement = Arrangement.Start,
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { DesktopExternalLinks.open("https://open.spotify.com/") }) {
-                    Text(DesktopStrings["d_open_spotify", "Open Spotify"], color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text(DesktopStrings["d_open_spotify", "Open Spotify"], color = DesktopSecondary)
+                }
+                TextButton(onClick = { save(token) }, enabled = token.isNotBlank() && !signingIn) {
+                    Text(DesktopStrings["save", "Save"], color = if (token.isNotBlank() && !signingIn) DesktopAccent else DesktopSecondary)
                 }
             }
         }
-        DialogActions(
-            confirm = DesktopStrings["save", "Save"],
-            confirmEnabled = token.isNotBlank(),
-            busy = signingIn,
-            onConfirm = ::save,
-            onDismiss = onDismiss,
-        )
+        if (connected) {
+            TextButton(
+                onClick = { onDisconnect(); manual = false; token = ""; signInError = null },
+                enabled = !signingIn,
+            ) {
+                Text("Disconnect Spotify", color = DesktopDestructive)
+            }
+        }
     }
 }
 
@@ -230,7 +239,7 @@ internal fun DesktopListenBrainzTokenDialog(onDismiss: () -> Unit) {
         onDismiss()
     }
 
-    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 380) {
+    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 368) {
         DialogHeading(
             title = DesktopStrings["listenbrainz_token", "ListenBrainz token"],
             message = DesktopStrings["d_found_on_your_listenbrainz_profile_under_settings", "Found on your ListenBrainz profile, under Settings."],
@@ -277,7 +286,7 @@ private fun DialogHeading(title: String?, message: String, isError: Boolean = fa
             message,
             modifier = Modifier.padding(top = 6.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = if (isError) DesktopDestructive else DesktopSecondary,
+            color = if (isError) DesktopDestructive else DesktopForeground.copy(alpha = 0.78f),
             textAlign = TextAlign.Start,
         )
     }
@@ -295,41 +304,17 @@ private fun DialogField(
     imeAction: ImeAction = ImeAction.Done,
     onSubmit: () -> Unit = {},
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = panelInset(22.dp))
-            .clip(RoundedCornerShape(11.dp))
-            .background(DesktopForeground.copy(alpha = if (enabled) 0.08f else 0.04f))
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) {
-                Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = DesktopSecondary)
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                enabled = enabled,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = DesktopForeground),
-                cursorBrush = SolidColor(DesktopAccent),
-                visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                keyboardOptions = KeyboardOptions(imeAction = imeAction),
-                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-                modifier = modifier.fillMaxWidth(),
-            )
-        }
-        if (value.isNotEmpty() && enabled) {
-            Box(
-                Modifier.size(26.dp).clip(CircleShape).clickable { onValueChange("") },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(DesktopIcons.Actions.Close, DesktopStrings["clear", "Clear"], tint = DesktopSecondary, modifier = Modifier.size(16.dp))
-            }
-        }
-    }
+    DesktopDialogField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = placeholder,
+        modifier = modifier,
+        horizontalPadding = panelInset(22.dp),
+        enabled = enabled,
+        isPassword = isPassword,
+        imeAction = imeAction,
+        onSubmit = onSubmit,
+    )
 }
 
 @Composable
@@ -340,26 +325,13 @@ private fun DialogActions(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = panelInset(16.dp), vertical = 12.dp),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (busy) {
-            CircularProgressIndicator(
-                color = DesktopAccent,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(16.dp).padding(end = 0.dp),
-            )
-            Spacer(Modifier.size(12.dp))
-        }
-        TextButton(onClick = onDismiss, enabled = !busy) {
-            Text(DesktopStrings["cancel", "Cancel"], color = DesktopSecondary)
-        }
-        TextButton(onClick = onConfirm, enabled = confirmEnabled) {
-            Text(confirm, color = if (confirmEnabled) DesktopAccent else DesktopSecondary)
-        }
-    }
+    DesktopDialogButtons(
+        busy = busy,
+        confirmLabel = confirm,
+        confirmEnabled = confirmEnabled,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }
 
 
@@ -438,7 +410,7 @@ internal fun DesktopTextValueDialog(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 400, popup = true) {
+    DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 368, popup = true) {
         DialogHeading(title = title, message = message)
         DialogField(
             value = value,

@@ -1,5 +1,9 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.cursor.Button
+import com.music.bitchord.ui.cursor.IconButton
+import com.music.bitchord.ui.cursor.OutlinedButton
+import com.music.bitchord.ui.cursor.TextButton
 import com.music.bitchord.desktop.icons.DesktopIcons
 
 import androidx.compose.foundation.Image
@@ -9,12 +13,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +53,13 @@ import com.music.bitchord.ui.screens.desktopTopScrollFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import java.nio.file.Path
 import java.util.UUID
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
 import kotlin.math.roundToInt
 
 @Composable
@@ -132,9 +140,14 @@ internal fun DesktopSettingsScreen(
     onRemoveSource: (DesktopSourceConfig) -> Unit,
     onMoveSource: (DesktopSourceConfig, Int) -> Unit,
     onTestSource: (DesktopSourceConfig) -> Unit,
+    onOpenReplay: () -> Unit = {},
+    onCustomizeHome: () -> Unit = {},
 ) {
     var editingSource by remember { mutableStateOf<DesktopSourceConfig?>(null) }
     var pendingResetMode by remember { mutableStateOf<DesktopResetMode?>(null) }
+    var confirmImportBackup by remember { mutableStateOf(false) }
+    var backupStatusDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val backupScope = rememberCoroutineScope()
     val sourceProbeKey = sourceConfigs
         .filter { it.kind.needsServer && it.isComplete }
         .joinToString { "${it.id}@${it.baseUrl}" }
@@ -199,15 +212,18 @@ internal fun DesktopSettingsScreen(
     if (searching) {
         sections.section(INTEGRATIONS) {
             navigationRow("YouTube Music", "Manage YouTube accounts, sign in or switch accounts") { onOpenPage(INTEGRATIONS) }
-            navigationRow("Spotify", "Connect, switch or disconnect your Spotify account") { onOpenPage(INTEGRATIONS) }
+            navigationRow("Spotify", "Connect, switch or disconnect your Spotify account") { onOpenPage(SPOTIFY_CANVAS) }
             navigationRow("Discord Rich Presence", "Show what I am playing, lead with the song, customize the card, status, activity, name, buttons and token") {
-                onOpenPage(INTEGRATIONS)
+                onOpenPage(DISCORD_INTEGRATION)
             }
             navigationRow("Last.fm", "Connect, disconnect, scrobble tracks, primary artist, now playing, and scrobble timing") { onOpenPage(INTEGRATIONS) }
             navigationRow("ListenBrainz", "Connect with a token, disconnect and scrobble the primary artist") { onOpenPage(INTEGRATIONS) }
         }
         sections.section(LISTEN_TOGETHER) {
             navigationRow(LISTEN_TOGETHER.title, "Create or join a room by code, nickname, party size, custom server, queue and host controls") { onOpenPage(LISTEN_TOGETHER) }
+        }
+        sections.section(CONNECT) {
+            navigationRow(CONNECT.title, "Pair Android phone over local network Wi-Fi or Tailscale with PIN and QR code to control PC playback") { onOpenPage(CONNECT) }
         }
         sections.section(AUDIO_QUALITY) {
             toggle(
@@ -290,10 +306,21 @@ internal fun DesktopSettingsScreen(
 
     sections.section(PLAYBACK) {
         val output by DesktopAudioDevices.selected.collectAsState()
+        val outputMode by DesktopAudioOutputSettings.mode.collectAsState()
+        val bitPerfect by DesktopAudioOutputSettings.bitPerfect.collectAsState()
+        val activeOutput by DesktopAudioOutputSettings.activeState.collectAsState()
         val eqOn by DesktopEqualizerSettings.enabled.collectAsState()
-        val videoBeta by DesktopVideoBeta.enabled.collectAsState()
-        row(OUTPUT_PRECISION.title, "Playing at $outputSummary", "PCM float bit-perfect lossless $outputSummary", icon = true) {
-            DesktopSettingsControl(OUTPUT_PRECISION.title, "Playing at $outputSummary", icon = DesktopIcons.Audio.GraphicEq) {
+        val bitPerfectBypass = DesktopPlatform.isWindows &&
+            outputMode.isExclusiveHardware &&
+            bitPerfect &&
+            !activeOutput.isFallbackToShared
+        val precisionSubtitle = if (DesktopPlatform.isWindows && outputMode.isExclusiveHardware) {
+            "Managed natively by ${outputMode.displayName()} (${activeOutput.shortSummary()})"
+        } else {
+            "Playing at $outputSummary"
+        }
+        row(OUTPUT_PRECISION.title, precisionSubtitle, "PCM float bit-perfect lossless $outputSummary", icon = true) {
+            DesktopSettingsControl(OUTPUT_PRECISION.title, precisionSubtitle, icon = DesktopIcons.Audio.GraphicEq) {
                 DesktopSettingsSegmentedControl(
                     outputOptions.keys.toList(),
                     outputPrecision,
@@ -302,61 +329,115 @@ internal fun DesktopSettingsScreen(
                 )
             }
         }
+        val selectedDeviceLabel = if (DesktopPlatform.isWindows && outputMode == DesktopOutputMode.ASIO) {
+            val asioDevice by DesktopAudioOutputSettings.asioDevice.collectAsState()
+            val deviceChanges by DesktopAudioDevices.changes.collectAsState()
+            remember(asioDevice, deviceChanges) { DesktopAudioOutputSettings.selectedAsioLabel() }
+        } else {
+            DesktopAudioDevices.label(output)
+        }
         choice(
             AUDIO_OUTPUT.title,
-            DesktopAudioDevices.label(output),
+            selectedDeviceLabel,
             "output device system default speakers headphones sound card advanced",
             icon = DesktopIcons.Audio.Speaker,
         ) {
             onOpenPage(AUDIO_OUTPUT)
         }
+        if (DesktopPlatform.isWindows) {
+            val title = WINDOWS_AUDIO_CONFIGURATION.title
+            val subtitle = DesktopStrings["d_windows_audio_configuration_summary", "WASAPI, ASIO and bit-perfect playback"]
+            row(title, subtitle, "output mode active output exclusive shared bit-perfect lock volume 100%", icon = true) {
+                DesktopSettingsRow(title, subtitle, icon = DesktopIcons.Settings.Sliders, onClick = {
+                    onOpenPage(WINDOWS_AUDIO_CONFIGURATION)
+                })
+            }
+        }
+        if (!automix) {
+            val title = DesktopStrings["crossfade", "Crossfade"]
+            row(title, if (bitPerfectBypass) "Bypassed in Bit-perfect mode" else "Blends one track into the next") {
+                DesktopSettingsControl(title, if (bitPerfectBypass) "Bypassed" else if (crossfadeSeconds == 0) "Off" else "${crossfadeSeconds}s") {
+                    DesktopBareSlider(crossfadeSeconds.toFloat(), { onCrossfadeSecondsChange(it.toInt()) }, valueRange = 0f..12f, steps = 11)
+                }
+            }
+        }
         toggle(
-            DesktopStrings["automix", "Automix [BETA]"],
-            if (automix) {
-                "Calculates timing and blends transitions from the tracks"
-            } else {
-                "Automatically calculates transition timing without a slider"
+            DesktopStrings["automix", "Automix"],
+            when {
+                bitPerfectBypass -> "Bypassed in Bit-perfect mode"
+                automix -> "Times and blends every transition from the tracks themselves. Turn it off if the device gets hot or playback stutters."
+                else -> "Times and blends transitions automatically, without a slider. Performance may vary on slower devices."
             },
             automix,
             onAutomixChange,
             icon = DesktopIcons.Status.Sparkles,
+            badge = "BETA",
         )
         if (automix) {
             val title = DesktopStrings["automix_duration", "Automix duration"]
-            val description = "How long the two songs play together"
+            val description = if (bitPerfectBypass) {
+                "Bypassed in Bit-perfect mode"
+            } else {
+                "How long the two songs play together"
+            }
             row(title, description, "Adaptive 8 Bars 16 Bars longer overlaps") {
                 DesktopSettingsControl(title, description) {
                     DesktopSettingsSegmentedControl(DesktopAutomixDuration.entries, automixDuration, { it.optionLabel }, onAutomixDurationChange)
                     Text(automixDuration.description, color = DesktopSecondary, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-        } else {
-            val title = DesktopStrings["crossfade", "Crossfade"]
-            row(title, "Fade transitions between songs") {
-                DesktopSettingsControl(title, if (crossfadeSeconds == 0) "Off" else "${crossfadeSeconds}s") {
-                    DesktopBareSlider(crossfadeSeconds.toFloat(), { onCrossfadeSecondsChange(it.toInt()) }, valueRange = 0f..12f, steps = 11)
-                }
+            toggle(
+                "Art transition",
+                "Smoothly blends cover art between tracks during AutoMix.",
+                automixArtwork,
+                onAutomixArtworkChange,
+            )
+            toggle(
+                "Mini-player art transition",
+                "Shows artwork transitions in the mini-player during AutoMix.",
+                automixMiniArtwork,
+                onAutomixMiniArtworkChange,
+            )
+        }
+        val karaokeFeature by DesktopPlayerSettings.localKaraokeFeature.collectAsState()
+        var confirmEnableKaraoke by remember { mutableStateOf(false) }
+        toggle(
+            "Karaoke",
+            "A mic in the lyrics turns the vocals, drums, bass and instruments up or down",
+            karaokeFeature,
+            { on ->
+                if (on) confirmEnableKaraoke = true else DesktopPlayerSettings.setKaraokeFeature(false)
+            },
+            icon = com.music.bitchord.ui.icons.SfStyleIcons.KaraokeMic,
+            badge = "BETA",
+        )
+        if (confirmEnableKaraoke) {
+            DesktopDialogFrame(onDismiss = { confirmEnableKaraoke = false }) {
+                DesktopDialogHeading("Turn on Karaoke?")
+                Text(
+                    "Automix stops while Karaoke is on. Karaoke separates each song on your device as it plays, so your device may get hot, and it may not work on slower devices.",
+                    color = DesktopForeground.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+                )
+                Spacer(Modifier.height(6.dp))
+                DesktopDialogButtons(
+                    confirmLabel = "Turn on",
+                    onConfirm = {
+                        confirmEnableKaraoke = false
+                        DesktopPlayerSettings.setKaraokeFeature(true)
+                    },
+                    onDismiss = { confirmEnableKaraoke = false },
+                )
             }
         }
-        toggle(
-            "AutoMix artwork transition",
-            "Dissolve artwork and blend the background during AutoMix",
-            automixArtwork,
-            onAutomixArtworkChange,
-        )
-        toggle(
-            "AutoMix mini-player artwork transition",
-            "Dissolve artwork in compact and floating players",
-            automixMiniArtwork,
-            onAutomixMiniArtworkChange,
-        )
-        row("AutoMix models", "Download or delete analysis models", icon = true) {
-            Column(Modifier.fillMaxWidth()) {
-                DesktopSettingsRow("AutoMix models", "Download or delete analysis models", icon = DesktopIcons.Actions.CheckCircle)
-                Column(Modifier.padding(start = 52.dp, end = 16.dp, bottom = 12.dp)) {
-                    DesktopAutomixModelControls(onDelete = { onAutomixChange(false) })
-                }
-            }
+        row("Automix and Karaoke models", "Download or delete analysis models", icon = true) {
+            DesktopAutomixModelControls(
+                onDelete = {
+                    onAutomixChange(false)
+                    DesktopPlayerSettings.setKaraokeFeature(false)
+                },
+            )
         }
         choice(
             AUTOMIX_PERFORMANCE.title,
@@ -367,7 +448,11 @@ internal fun DesktopSettingsScreen(
         ) { onOpenPage(AUTOMIX_PERFORMANCE) }
         toggle(
             DesktopStrings["skip_silence", "Skip silence"],
-            DesktopStrings["d_shorten_long_gaps_rather_than_playing_them_out", "Shorten long gaps rather than playing them out"],
+            if (bitPerfectBypass) {
+                "Bypassed in Bit-perfect mode"
+            } else {
+                DesktopStrings["d_shorten_long_gaps_rather_than_playing_them_out", "Trim gaps longer than a second"]
+            },
             skipSilence,
             onSkipSilenceChange,
             icon = DesktopIcons.Audio.VolumeOff,
@@ -383,33 +468,39 @@ internal fun DesktopSettingsScreen(
         ) { onSleepTimerCycle() }
         toggle(
             DesktopStrings["spatial_audio", "Spatial audio"],
-            DesktopStrings["spatial_audio_subtitle", "Widens stereo tracks for a more immersive feel"],
+            if (bitPerfectBypass) {
+                "Bypassed in Bit-perfect mode"
+            } else {
+                DesktopStrings["spatial_audio_subtitle", "Widens stereo tracks for a more immersive feel"]
+            },
             spatialAudio,
             onSpatialAudioChange,
             icon = DesktopIcons.Audio.Speaker,
         )
-        val equalizerDetail = DesktopStrings["equalizer_subtitle", "Tone, seven bands and balance"]
+        val equalizerDetail = if (bitPerfectBypass) {
+            "Bypassed in Bit-perfect mode"
+        } else {
+            DesktopStrings["equalizer_subtitle", "Tone, seven bands and balance"]
+        }
         row(EQUALIZER.title, equalizerDetail, "bass treble frequency presets manual dynamic width reset gain EQ", icon = true) {
             DesktopSettingsRow(
                 EQUALIZER.title,
                 equalizerDetail,
                 icon = DesktopIcons.Settings.Sliders,
-                value = if (eqOn) "On" else "Off",
+                value = when {
+                    bitPerfectBypass && eqOn -> "Bypassed"
+                    eqOn -> "On"
+                    else -> "Off"
+                },
                 onClick = { onOpenPage(EQUALIZER) },
             )
         }
-        toggle(
-            "Music video playback (Beta)",
-            "Experimental video player and audio/video switching. Off uses the classic audio player; video thumbnails stay widescreen.",
-            videoBeta,
-            DesktopVideoBeta::setEnabled,
-            icon = DesktopIcons.Player.MusicVideo,
-        )
         toggle(
             DesktopStrings["autoplay", "Autoplay"],
             DesktopStrings["d_keep_the_music_going_with_similar_songs", "Keep the music going with similar songs"],
             autoplay,
             onAutoplayChange,
+            icon = DesktopIcons.Player.Autoplay,
         )
         toggle(
             DesktopStrings["shuffle", "Shuffle"],
@@ -426,7 +517,7 @@ internal fun DesktopSettingsScreen(
         iconRow(
             DesktopIcons.Settings.Tune,
             DesktopStrings["d_playback_speed", "Playback speed"],
-            "${"%.2f".format(playbackSpeed)}×",
+            if (bitPerfectBypass) "1.00× (Bypassed in Bit-perfect mode)" else "${"%.2f".format(playbackSpeed)}×",
         ) {
             val next = when {
                 playbackSpeed < 0.76f -> 1.0f
@@ -440,7 +531,7 @@ internal fun DesktopSettingsScreen(
     }
 
     sections.section(CONTENT_PREFERENCES) {
-        contentPreferenceRows()
+        contentPreferenceRows(onCustomizeHome = onCustomizeHome)
     }
 
     sections.section(APPEARANCE) {
@@ -460,6 +551,42 @@ internal fun DesktopSettingsScreen(
                 DesktopTheme::updatePitchBlack,
             )
         }
+        val reduceBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
+        val powerSavingActive by DesktopPowerSaving.active.collectAsState()
+        val effectiveReduceBlur = reduceBlur || powerSavingActive
+        val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
+        val sidebarGlow by DesktopAppearanceSettings.sidebarGlow.collectAsState()
+        toggle(
+            "Liquid Glass",
+            if (effectiveReduceBlur) {
+                "Not available with Reduce Blur"
+            } else {
+                "Refractive glass material for the floating sidebar, player, menus, and panels"
+            },
+            liquidGlass && !effectiveReduceBlur,
+            DesktopAppearanceSettings::setLiquidGlass,
+            icon = DesktopIcons.Settings.LiquidGlass,
+            enabled = !effectiveReduceBlur,
+        )
+        toggle(
+            "Sidebar glow",
+            if (effectiveReduceBlur) {
+                "Not available with Reduce Blur"
+            } else {
+                "Subtle ambient color bleed along the sidebar from behind the window"
+            },
+            sidebarGlow && !effectiveReduceBlur,
+            DesktopAppearanceSettings::setSidebarGlow,
+            icon = DesktopIcons.Settings.SidebarGlow,
+            enabled = !effectiveReduceBlur,
+        )
+        toggle(
+            "Use system accent color",
+            "Match switches, buttons, and navigation highlights to your system accent color",
+            DesktopTheme.useSystemAccent,
+            DesktopTheme::updateUseSystemAccent,
+            icon = DesktopIcons.Settings.Appearance,
+        )
         choice(
             FONT.title,
             fontLabel(DesktopFontSettings.mode),
@@ -480,6 +607,14 @@ internal fun DesktopSettingsScreen(
             showBestPart,
             onShowBestPartChange,
             icon = BitChordIcons.MusicNote,
+        )
+        val showTotalDuration by DesktopAppearanceSettings.showTotalDuration.collectAsState()
+        toggle(
+            "Show total duration",
+            "Shows the song's full length instead of the time remaining",
+            showTotalDuration,
+            DesktopAppearanceSettings::setShowTotalDuration,
+            icon = BitChordIcons.Clock,
         )
         // Like the mobile segmented setting; preserve all three backdrop implementations.
         val playerTheme by DesktopPlayerThemeSettings.theme.collectAsState()
@@ -502,12 +637,7 @@ internal fun DesktopSettingsScreen(
                 PlayerLayout.CLASSIC -> "Two-column split with controls beside the cover."
                 PlayerLayout.CENTERED -> "Centered player column that slides left when lyrics or queue open."
             }
-            DesktopSettingsControl("Player layout", description, icon = DesktopIcons.Settings.Appearance) {
-                DesktopSettingsSegmentedControl(
-                    PlayerLayout.entries, playerLayout, { it.name.lowercase().replaceFirstChar(Char::uppercaseChar) },
-                    DesktopPlayerLayoutSettings::setLayout,
-                )
-            }
+            DesktopPlayerLayoutPicker(playerLayout, description, DesktopPlayerLayoutSettings::setLayout)
         }
         val playAnimationTheme by DesktopPlayAnimationThemeSettings.theme.collectAsState()
         row("Play animation theme", "Default Wavy progress bar scrubber Samsung One UI wave animation", icon = true) {
@@ -531,7 +661,15 @@ internal fun DesktopSettingsScreen(
             onAnimatedCanvasChange,
             icon = DesktopIcons.Settings.Animation,
         )
-        if (animatedCanvas || searching) {
+        val disableSpotifyCanvas by DesktopAppearanceSettings.disableSpotifyCanvas.collectAsState()
+        toggle(
+            "Disable Spotify Canvas",
+            "Turns off Spotify Canvas lookups and video loops",
+            disableSpotifyCanvas,
+            DesktopAppearanceSettings::setDisableSpotifyCanvas,
+            icon = DesktopIcons.Settings.VisibilityOff,
+        )
+        if ((animatedCanvas && !disableSpotifyCanvas) || searching) {
             navigationRow(
                 title = DesktopStrings["spotify_canvas_setup", "Spotify Canvas setup"],
                 subtitle = if (spotifyCanvasReady) {
@@ -552,7 +690,14 @@ internal fun DesktopSettingsScreen(
         // Nothing to choose between while the feature is off, and the sources are
         // third-party services reached on the listener's connection.
         if (syncedLyrics || searching) {
+            val hideLyricsPreview by DesktopAppearanceSettings.hideLyricsPreview.collectAsState()
             val animateLyricsWhileUnfocused by DesktopAppearanceSettings.animateLyricsWhileUnfocused.collectAsState()
+            if (syncedLyrics) toggle(
+                "Hide Lyrics Preview",
+                "Hides the lyrics line on the main player screen",
+                hideLyricsPreview,
+                DesktopAppearanceSettings::setHideLyricsPreview,
+            )
             if (syncedLyrics) toggle(
                 "Continue lyrics animation when unfocused",
                 "Keep synced lyrics moving on a visible second monitor. May use more CPU/GPU; stops when minimized or hidden.",
@@ -645,11 +790,20 @@ internal fun DesktopSettingsScreen(
             oldTopPlayerEnabled,
             DesktopAppearanceSettings::setEnableOldTopMusicPlayerStyle,
         )
+        val useOldFullscreenControls by DesktopAppearanceSettings.useOldFullscreenControls.collectAsState()
+        toggle(
+            "Use old fullscreen player controls",
+            "Switch back to the previous corner button layout in the fullscreen player",
+            useOldFullscreenControls,
+            DesktopAppearanceSettings::setUseOldFullscreenControls,
+        )
     }
 
     sections.section(PERFORMANCE) {
         val reduceBlur by DesktopAppearanceSettings.reduceDynamicBlur.collectAsState()
+        val powerSavingActive by DesktopPowerSaving.active.collectAsState()
         val reduceAnimation by DesktopAppearanceSettings.reduceAnimation.collectAsState()
+        val disableBlendEffects by DesktopAppearanceSettings.disableBlendEffects.collectAsState()
         toggle(
             DesktopStrings["reduce_animation", "Reduce animation"],
             "Limit interface motion and transitions.",
@@ -659,24 +813,41 @@ internal fun DesktopSettingsScreen(
         )
         toggle(
             "Reduce Blur",
-            "Turn off blur effects across the interface for a lighter, more responsive experience.",
+            if (powerSavingActive) {
+                "Power saving is active — blur is reduced automatically."
+            } else {
+                "Turn off blur effects across the interface for a lighter, more responsive experience."
+            },
             reduceBlur,
             DesktopAppearanceSettings::setReduceDynamicBlur,
             icon = DesktopIcons.Settings.BlurOn,
         )
+        toggle(
+            "Disable blend effects",
+            "Shows player icons, text and dark menus in plain white instead of tinting them with the artwork.",
+            disableBlendEffects,
+            DesktopAppearanceSettings::setDisableBlendEffects,
+        )
     }
 
     sections.section(WINDOW_SYSTEM) {
+        val useSystemTitleBar by DesktopAppearanceSettings.useSystemTitleBar.collectAsState()
+        toggle(
+            "Use system title bar",
+            "Use the operating system's standard title bar instead of the integrated window controls",
+            useSystemTitleBar,
+            DesktopAppearanceSettings::setUseSystemTitleBar,
+        )
+        val micaSidebar by DesktopAppearanceSettings.micaSidebar.collectAsState()
         if (DesktopSidebarMica.isSupported) {
-            val micaSidebar by DesktopAppearanceSettings.micaSidebar.collectAsState()
             toggle(
-                "Use Mica-style sidebar",
-                "Wallpaper-tinted Windows 11 sidebar without live blur; works independently of Reduce dynamic blur",
+                "Use Mica sidebar",
+                "Native Windows 11 Mica material for the sidebar; works independently of Reduce Blur",
                 micaSidebar,
                 DesktopAppearanceSettings::setMicaSidebar,
             )
         }
-        if (false && DesktopPlatform.isWindows) {
+        if (DesktopPlatform.isWindows && useSystemTitleBar && !(DesktopSidebarMica.isSupported && micaSidebar)) {
             val backdropChoice by DesktopWindowBackdrop.selected.collectAsState()
             val backdropActive by DesktopWindowBackdrop.captionActive.collectAsState()
             val materialTitle = "Native title bar material"
@@ -813,6 +984,86 @@ internal fun DesktopSettingsScreen(
         }
     }
 
+    sections.section(BACKUP_RESTORE) {
+        val workOutGenres by DesktopArtistFacts.enabled.collectAsState()
+        val driveSettings by DesktopDriveBackup.settings.collectAsState()
+        val replayTitle = DesktopStrings["replay", "Replay"]
+        val replaySubtitle = DesktopStrings["replay_subtitle", "Your top songs, artists, albums and genres"]
+        row(replayTitle, replaySubtitle, "stats listening history", icon = true) {
+            DesktopSettingsRow(
+                replayTitle,
+                subtitle = replaySubtitle,
+                icon = DesktopIcons.Settings.BarChart,
+                onClick = onOpenReplay,
+            )
+        }
+        val genresTitle = DesktopStrings["work_out_genres", "Work out genres"]
+        val genresSubtitle = if (DesktopArtistFacts.hasApiKey) {
+            DesktopStrings["replay_genres_enabled_subtitle", "Asks Last.fm for an artist's genres. Only the artist name is sent."]
+        } else {
+            "Requires LASTFM_API_KEY in this build"
+        }
+        row(genresTitle, genresSubtitle, "genre replay lastfm", icon = true) {
+            DesktopSettingsRow(
+                genresTitle,
+                subtitle = genresSubtitle,
+                icon = DesktopIcons.Settings.Extension,
+                enabled = DesktopArtistFacts.hasApiKey,
+                checked = workOutGenres && DesktopArtistFacts.hasApiKey,
+                onClick = { DesktopArtistFacts.setEnabled(!workOutGenres) },
+            )
+        }
+        val exportTitle = DesktopStrings["export_data", "Export data"]
+        val exportSubtitle = DesktopStrings["export_data_subtitle", "Settings and listening history, as one JSON file"]
+        row(exportTitle, exportSubtitle, "backup json save", icon = true) {
+            DesktopSettingsRow(
+                exportTitle,
+                subtitle = exportSubtitle,
+                icon = DesktopIcons.Actions.Share,
+                onClick = {
+                    backupScope.launch {
+                        val chosen = pickBackupFile(save = true, suggestedName = DesktopBackup.suggestedName()) ?: return@launch
+                        DesktopBackup.exportTo(chosen).fold(
+                            onSuccess = { months ->
+                                backupStatusDialog = "Backup exported" to "Saved settings and $months month(s) of listening to ${chosen.fileName}."
+                            },
+                            onFailure = { err ->
+                                backupStatusDialog = "Export failed" to (err.message ?: "Could not write backup file.")
+                            },
+                        )
+                    }
+                },
+            )
+        }
+        val importTitle = DesktopStrings["import_data", "Import data"]
+        val importSubtitle = DesktopStrings["import_data_subtitle", "Replaces the settings and history on this device"]
+        row(importTitle, importSubtitle, "restore json load", icon = true) {
+            DesktopSettingsRow(
+                importTitle,
+                subtitle = importSubtitle,
+                icon = DesktopIcons.Actions.Download,
+                onClick = { confirmImportBackup = true },
+            )
+        }
+        val driveValue = when {
+            driveSettings.account == null -> "Off"
+            driveSettings.needsSignIn -> "Sign in"
+            driveSettings.needsDevice -> "Set up"
+            driveSettings.lastSyncAt > 0L -> "On"
+            else -> "Connected"
+        }
+        val driveTitle = DesktopStrings["drive_backup_title", "Google Drive backup"]
+        val driveSubtitle = DesktopStrings["drive_backup_subtitle", "Back up and sync Replay across your devices"]
+        row(driveTitle, driveSubtitle, "backup restore google drive cloud sync", icon = true) {
+            DesktopSettingsRow(
+                driveTitle,
+                subtitle = driveSubtitle,
+                icon = DesktopIcons.Settings.Cached,
+                value = driveValue,
+                onClick = { onOpenPage(DRIVE_BACKUP) },
+            )
+        }
+    }
     sections.section(MISCELLANEOUS) {
         toggle(
             DesktopStrings["d_dont_repeat_songs_in_current_session", "Don\u2019t repeat songs in current session"],
@@ -958,29 +1209,123 @@ internal fun DesktopSettingsScreen(
     }
 
     editingSource?.let { config ->
-        DesktopSourceEditorDialog(
-            config = config,
-            configuredSources = sourceConfigs,
-            isNew = sourceConfigs.none { it.id == config.id },
-            status = sourceStatus[config.id],
-            onDismiss = { editingSource = null },
-            onSave = {
-                onSaveSource(it)
-                editingSource = null
-            },
-            onRemove = {
-                onRemoveSource(config)
-                editingSource = null
-            },
-            onTest = onTestSource,
-        )
+        DesktopModalPortal {
+            DesktopSourceEditorDialog(
+                config = config,
+                configuredSources = sourceConfigs,
+                isNew = sourceConfigs.none { it.id == config.id },
+                status = sourceStatus[config.id],
+                onDismiss = { editingSource = null },
+                onSave = {
+                    onSaveSource(it)
+                    editingSource = null
+                },
+                onRemove = {
+                    onRemoveSource(config)
+                    editingSource = null
+                },
+                onTest = onTestSource,
+            )
+        }
     }
 
     pendingResetMode?.let { mode ->
-        DesktopResetConfirmationDialog(
-            mode = mode,
-            onDismiss = { pendingResetMode = null },
-        )
+        DesktopModalPortal {
+            DesktopResetConfirmationDialog(
+                mode = mode,
+                onDismiss = { pendingResetMode = null },
+            )
+        }
+    }
+    if (confirmImportBackup) {
+        DesktopModalPortal {
+            DesktopMinimalGlassDialogFrame(
+                onDismiss = { confirmImportBackup = false },
+                maxWidth = 368.dp,
+            ) { requestDismiss ->
+                Text(
+                    "Import data?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DesktopForeground,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "This replaces the settings and listening history on this PC with the contents of the backup file.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesktopForeground.copy(alpha = 0.78f),
+                )
+                Spacer(Modifier.height(16.dp))
+                DesktopMinimalGlassDialogButtons(
+                    confirmLabel = "Choose file",
+                    dismissLabel = DesktopStrings["cancel", "Cancel"],
+                    onConfirm = {
+                        confirmImportBackup = false
+                        backupScope.launch {
+                            val chosen = pickBackupFile(save = false, suggestedName = null) ?: return@launch
+                            DesktopBackup.importFrom(chosen).fold(
+                                onSuccess = { summary ->
+                                    backupStatusDialog = "Backup imported" to
+                                        "Restored ${summary.months} month(s) of listening and ${summary.settings} setting(s). Restart BitChord if some UI settings need a reload."
+                                },
+                                onFailure = { err ->
+                                    backupStatusDialog = "Import failed" to (err.message ?: "Could not read backup file.")
+                                },
+                            )
+                        }
+                    },
+                    onDismiss = requestDismiss,
+                )
+            }
+        }
+    }
+    backupStatusDialog?.let { (title, message) ->
+        DesktopModalPortal {
+            DesktopMinimalGlassDialogFrame(
+                onDismiss = { backupStatusDialog = null },
+                maxWidth = 368.dp,
+            ) { requestDismiss ->
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DesktopForeground,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesktopForeground.copy(alpha = 0.78f),
+                )
+                Spacer(Modifier.height(16.dp))
+                DesktopMinimalGlassDialogButtons(
+                    confirmLabel = "OK",
+                    dismissLabel = null,
+                    onConfirm = requestDismiss,
+                    onDismiss = requestDismiss,
+                )
+            }
+        }
+    }
+}
+
+private suspend fun pickBackupFile(save: Boolean, suggestedName: String?): Path? = withContext(Dispatchers.IO) {
+    runCatching {
+        val dialog = FileDialog(null as Frame?, if (save) "Export BitChord backup" else "Import BitChord backup", if (save) FileDialog.SAVE else FileDialog.LOAD)
+        if (save && !suggestedName.isNullOrBlank()) dialog.file = suggestedName
+        dialog.setFilenameFilter { _, name -> name.endsWith(".json", ignoreCase = true) }
+        dialog.isVisible = true
+        val dir = dialog.directory ?: return@runCatching null
+        val file = dialog.file ?: return@runCatching null
+        File(dir, if (save && !file.endsWith(".json", ignoreCase = true)) "$file.json" else file).toPath()
+    }.getOrElse {
+        val chooser = JFileChooser().apply {
+            dialogTitle = if (save) "Export BitChord backup" else "Import BitChord backup"
+            fileFilter = FileNameExtensionFilter("JSON files", "json")
+            if (save && !suggestedName.isNullOrBlank()) selectedFile = File(suggestedName)
+        }
+        val res = if (save) chooser.showSaveDialog(null) else chooser.showOpenDialog(null)
+        if (res == JFileChooser.APPROVE_OPTION) chooser.selectedFile.toPath() else null
     }
 }
 
@@ -1061,7 +1406,7 @@ private fun DesktopAboutHeaderCard(onLicenses: () -> Unit) {
                         append("Developer")
                     }
                     append(" ")
-                    withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
+                    withLink(LinkAnnotation.Url(DISCORD_INVITE_URL, linkStyles)) {
                         append("Discord")
                     }
                     append(" ")
@@ -1131,6 +1476,18 @@ internal fun DesktopLicensesPage() {
     }
 }
 
+private fun isSourceErrorStatus(text: String?): Boolean {
+    if (text.isNullOrBlank()) return false
+    return text.startsWith("Requires BitChord Android authentication") ||
+        text.startsWith("HTTP ") ||
+        text.startsWith("Nothing answered") ||
+        text.startsWith("That ") ||
+        text.startsWith("No manifest at") ||
+        text.contains("search failed", ignoreCase = true) ||
+        text.contains("unavailable", ignoreCase = true) ||
+        text.contains("requires authentication", ignoreCase = true)
+}
+
 @Composable
 private fun DesktopSourceSettingsRow(
     position: Int,
@@ -1183,7 +1540,11 @@ private fun DesktopSourceSettingsRow(
                 } else {
                     ""
                 },
-                color = if (skippedByQuality) DesktopAccent else DesktopSecondary,
+                color = when {
+                    skippedByQuality -> DesktopAccent
+                    isSourceErrorStatus(status) -> DesktopDestructive
+                    else -> DesktopSecondary
+                },
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1329,47 +1690,43 @@ private fun DesktopSourceEditorDialog(
         (message ?: status)?.let {
             Text(
                 it,
-                color = DesktopSecondary,
+                color = if (isSourceErrorStatus(it)) DesktopDestructive else DesktopSecondary,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 10.dp),
             )
         }
         Spacer(Modifier.height(6.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!isNew) {
+        if (!isNew) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TextButton(onClick = onRemove) {
                     Text(DesktopStrings["remove", "Remove"], color = DesktopDestructive)
                 }
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onDismiss) {
-                Text(DesktopStrings["cancel", "Cancel"], color = DesktopSecondary)
-            }
-            TextButton(
-                onClick = {
-                    onTest(candidate)
-                    identify(thenSave = false)
-                },
-                enabled = canAct,
-            ) {
-                Text(
-                    if (checking) "Checking…" else "Test",
-                    color = if (canAct) DesktopAccent else DesktopSecondary,
-                )
-            }
-            TextButton(
-                onClick = { identify(thenSave = true) },
-                enabled = canAct,
-            ) {
-                Text(
-                    DesktopStrings["save", "Save"],
-                    color = if (canAct) DesktopAccent else DesktopSecondary,
-                )
+                TextButton(
+                    onClick = {
+                        onTest(candidate)
+                        identify(thenSave = false)
+                    },
+                    enabled = canAct,
+                ) {
+                    Text(
+                        if (checking) "Checking…" else "Test",
+                        color = if (canAct) DesktopAccent else DesktopSecondary,
+                    )
+                }
             }
         }
+        DesktopDialogButtons(
+            busy = checking,
+            confirmLabel = DesktopStrings["save", "Save"],
+            confirmEnabled = canAct,
+            dismissLabel = DesktopStrings["cancel", "Cancel"],
+            onConfirm = { identify(thenSave = true) },
+            onDismiss = onDismiss,
+        )
     }
 }
 
@@ -1405,52 +1762,42 @@ private fun DesktopResetConfirmationDialog(
         DesktopDialogHeading(title)
         Text(
             body,
-            color = DesktopSecondary,
+            color = DesktopForeground.copy(alpha = 0.78f),
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 22.dp),
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
         )
         errorMessage?.let { error ->
             Text(
                 error,
                 color = DesktopDestructive,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 12.dp),
+                modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp),
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onDismiss, enabled = !resetting) {
-                Text(DesktopStrings["cancel", "Cancel"], color = DesktopSecondary)
-            }
-            TextButton(
-                enabled = !resetting,
-                onClick = {
-                    resetting = true
-                    errorMessage = null
-                    scope.launch(Dispatchers.IO) {
-                        when (mode) {
-                            DesktopResetMode.SETTINGS_ONLY -> DesktopSettingsReset.resetSettings()
-                            DesktopResetMode.ALL_DATA -> DesktopSettingsReset.resetAllAppData()
-                        }
-                        val error = DesktopSettingsReset.relaunchApplication()
-                        if (error != null) {
-                            withContext(Dispatchers.Main) {
-                                resetting = false
-                                errorMessage = error
-                            }
+        Spacer(Modifier.height(6.dp))
+        DesktopDialogButtons(
+            busy = resetting,
+            confirmLabel = if (resetting) DesktopStrings["d_resetting", "Restarting…"] else confirmLabel,
+            confirmEnabled = !resetting,
+            destructive = true,
+            onConfirm = {
+                resetting = true
+                errorMessage = null
+                scope.launch(Dispatchers.IO) {
+                    when (mode) {
+                        DesktopResetMode.SETTINGS_ONLY -> DesktopSettingsReset.resetSettings()
+                        DesktopResetMode.ALL_DATA -> DesktopSettingsReset.resetAllAppData()
+                    }
+                    val error = DesktopSettingsReset.relaunchApplication()
+                    if (error != null) {
+                        withContext(Dispatchers.Main) {
+                            resetting = false
+                            errorMessage = error
                         }
                     }
-                },
-            ) {
-                Text(
-                    if (resetting) DesktopStrings["d_resetting", "Restarting…"] else confirmLabel,
-                    color = DesktopDestructive,
-                )
-            }
-        }
+                }
+            },
+            onDismiss = onDismiss,
+        )
     }
 }

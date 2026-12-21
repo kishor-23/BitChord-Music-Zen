@@ -1,5 +1,7 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.ui.cursor.Button
+import com.music.bitchord.ui.cursor.OutlinedButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,7 +70,7 @@ internal fun DesktopUpdateDialog(service: DesktopUpdateService, onExit: suspend 
     val manual = service.installation.format in setOf(UpdateFormat.DEB, UpdateFormat.RPM, UpdateFormat.ARCH, UpdateFormat.UNKNOWN)
     val dismiss = { if (!installing) service.later() }
 
-    DesktopDialogPanel(onDismiss = dismiss, maxWidth = 480, popup = true, dismissOnEscape = true) {
+    DesktopDialogPanel(onDismiss = dismiss, maxWidth = 420, popup = true, dismissOnEscape = true) {
         Column(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 17.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

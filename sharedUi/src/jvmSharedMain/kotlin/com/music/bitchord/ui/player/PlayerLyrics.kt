@@ -1,6 +1,9 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.cursor.clickable
+import com.music.bitchord.ui.cursor.combinedClickable
 import com.music.bitchord.ui.icons.SfStyleIcons
+import com.music.bitchord.ui.screens.desktopSmoothWheelScroll
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -25,8 +28,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
@@ -90,6 +91,7 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -221,14 +223,14 @@ private const val UNSUNG_ALPHA_STRIP = 0.55f
  * — so a line of quick syllables has no glow at all and a carried note lights
  * up letter by letter, which is where the light was always meant to come from.
  */
-private const val GLOW_ALPHA = 0.62f
+private const val GLOW_ALPHA = 0.78f
 
 /**
  * How far the bloom spreads off a letter. Tight, because it is a letter's worth
  * of light now rather than a word's: a wide radius on something this small is
  * a smudge behind the text instead of a glow coming off it.
  */
-private val GLOW_RADIUS = 6.dp
+private val GLOW_RADIUS = 9.dp
 
 /**
  * Room reserved inside each copy of a line for the halo to spread into.
@@ -239,7 +241,7 @@ private val GLOW_RADIUS = 6.dp
  * out identically, and the list gives the width back by taking it off its own
  * padding and row spacing.
  */
-private val GLOW_ROOM = 10.dp
+private val GLOW_ROOM = 13.dp
 
 /** Applies group alpha while leaving [outset] available for draw overflow. */
 private fun Modifier.alphaLayerWithOutset(alpha: () -> Float, outset: Dp): Modifier = drawWithCache {
@@ -369,8 +371,8 @@ private val GAP_ROW_SPACING = 16.dp
  * only past that does the panel let go. The last entry stands for everything
  * further out, which is most of the list.
  */
-private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.8f, 0.7f, 0.58f, 0.46f)
-private val LINE_FALLOFF_BLUR = arrayOf(0.dp, 1.dp, 1.dp, 1.7.dp, 2.4.dp)
+private val LINE_FALLOFF_ALPHA = floatArrayOf(1f, 0.72f, 0.62f, 0.58f, 0.54f)
+private val LINE_FALLOFF_BLUR = arrayOf(0.dp, 1.3.dp, 2.0.dp, 2.8.dp, 3.4.dp)
 
 /**
  * The shape of the page the lyrics are going to fill.
@@ -403,7 +405,7 @@ private const val SKELETON_PERIOD_MS = 1_400
 private const val BROWSING_ALPHA = 0.8f
 
 /** The playing line sits at 1; the rest sit fractionally back from it. */
-private const val INACTIVE_SCALE = 0.98f
+private const val INACTIVE_SCALE = 0.96f
 
 /** A line under a finger dips, the way a button does. */
 private const val PRESSED_SCALE = 0.96f
@@ -423,8 +425,8 @@ private const val GAP_DOT_REST = 0.25f
 private const val GAP_REST_SCALE = 0.76f
 
 /** How long the panel takes to settle on a new line, and how far ahead it starts. */
-private const val SCROLL_LEAD_MIN_MS = 350L
-private const val SCROLL_LEAD_MAX_MS = 500L
+private const val SCROLL_LEAD_MIN_MS = 420L
+private const val SCROLL_LEAD_MAX_MS = 620L
 
 /**
  * The curve every handover runs on: away quickly, in slowly and softly.
@@ -434,7 +436,8 @@ private const val SCROLL_LEAD_MAX_MS = 500L
  * start together.
  */
 private val LYRIC_EASING = CubicBezierEasing(0.41f, 0f, 0.12f, 0.99f)
-private const val LYRIC_SETTLE_MS = 400
+private val CASCADE_EASING = CubicBezierEasing(0.25f, 1.12f, 0.42f, 1f)
+private const val LYRIC_SETTLE_MS = 640
 
 /**
  * How the rows fan out as the panel moves between lines.
@@ -450,8 +453,8 @@ private const val LYRIC_SETTLE_MS = 400
  * here the list has already moved underneath them, and the same delay reads as
  * the rows being dragged rather than following.
  */
-private const val STAGGER_STEPS = 3
-private const val STAGGER_FRACTION = 0.06f
+private const val STAGGER_STEPS = 5
+private const val STAGGER_FRACTION = 0.08f
 
 /** One handover: how far the panel is going, and how long it is taking. */
 private class ScrollRun(val id: Int, val delta: Float, val durationMs: Int) {
@@ -1968,6 +1971,23 @@ internal fun LyricsPanel(
     // every line while the reader's place in the song is unchanged, and a reset
     // here would snap the panel back to the top mid-read.
     var placed by remember(trackKey) { mutableStateOf(false) }
+    val cascadeProgress = remember {
+        Animatable(if (!landscapeViewport || reduceAnimation) 1f else 0f)
+    }
+    var cascadeFirstIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(landscapeViewport, reduceAnimation, lines.isEmpty()) {
+        if (!landscapeViewport || reduceAnimation || lines.isEmpty()) {
+            cascadeProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        cascadeProgress.snapTo(0f)
+        delay(100)
+        cascadeFirstIndex = listState.firstVisibleItemIndex
+        cascadeProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 720, easing = LinearEasing),
+        )
+    }
     // Unsynced text has no line to hold anywhere, and centred it would only
     // open with half a screen of nothing above the first verse.
     val centered = centerFocus && isSynced
@@ -2079,6 +2099,7 @@ internal fun LyricsPanel(
         state = listState,
         modifier = modifier
             .bleedHorizontally(PLAYER_GUTTER)
+            .desktopSmoothWheelScroll(listState)
             .nestedScroll(controlsOnScroll)
             .nestedScroll(keepScroll)
             // Browsing leaves taps to each lyric row's seek action throughout
@@ -2102,7 +2123,7 @@ internal fun LyricsPanel(
             start = PLAYER_GUTTER - GLOW_ROOM,
             end = PLAYER_GUTTER - GLOW_ROOM,
         ),
-        verticalArrangement = Arrangement.spacedBy(0.dp),
+        verticalArrangement = Arrangement.spacedBy(if (landscapeViewport) 8.dp else 0.dp),
     ) {
         itemsIndexed(lines) { index, line ->
             if (!isSynced && isGeniusSectionHeader(line.text)) {
@@ -2156,9 +2177,10 @@ internal fun LyricsPanel(
                     !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
                     else -> LINE_FALLOFF_BLUR[step]
                 },
-                animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricBlur",
             )
+            val quantizedBlur = ((blur.value * 4f).roundToInt() / 4f).dp
             val lineAlpha by animateFloatAsState(
                 targetValue = when {
                     !isSynced -> 0.95f
@@ -2168,7 +2190,7 @@ internal fun LyricsPanel(
                     browsing -> BROWSING_ALPHA
                     else -> if (panelPalette.isLight) maxOf(LINE_FALLOFF_ALPHA[step], 0.72f) else LINE_FALLOFF_ALPHA[step]
                 },
-                animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                animationSpec = if (reduceAnimation) snap() else tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricAlpha",
             )
             if (line.isGap) {
@@ -2211,12 +2233,20 @@ internal fun LyricsPanel(
                 ) {
                 Box(
                     modifier = Modifier
-                        .blur(blur, BlurredEdgeTreatment.Unbounded)
+                        .then(
+                            if (quantizedBlur >= 0.25.dp) Modifier.blur(quantizedBlur, BlurredEdgeTreatment.Unbounded)
+                            else Modifier,
+                        )
                         .clip(RoundedCornerShape(10.dp))
+                        .focusProperties { canFocus = false }
                         // A gap is nothing to pick, so it only ever seeks — and
                         // not even that while a pick is open, where a stray tap
                         // in the silence would jump the song.
-                        .clickable(enabled = isSynced && !picking) { onSeekToLine(line.timeMs) }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            enabled = isSynced && !picking,
+                        ) { onSeekToLine(line.timeMs) }
                         // Matches the inset every sung line carries, so the
                         // rhythm of the list doesn't break at a break.
                         .padding(GLOW_ROOM)
@@ -2244,11 +2274,12 @@ internal fun LyricsPanel(
                                 // Each dot owns its share of the break and
                                 // fills across it, so they light left to right.
                                 val lit = (through * GAP_DOTS - dot).coerceIn(0f, 1f)
+                                val pulse = kotlin.math.sin(lit * kotlin.math.PI.toFloat()) * 0.22f
                                 drawCircle(
                                     color = panelPalette.primary.copy(
                                         alpha = GAP_DOT_REST + (1f - GAP_DOT_REST) * lit,
                                     ),
-                                    radius = radius,
+                                    radius = radius * (0.86f + 0.14f * lit + pulse),
                                     center = Offset(radius + dot * stride, size.height / 2f),
                                 )
                             }
@@ -2260,15 +2291,17 @@ internal fun LyricsPanel(
                 val alignEnd = duet && line.alignment == LyricAlignment.End
                 val style = if (isSynced) {
                     MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 34.sp,
-                        lineHeight = 41.sp,
+                        fontSize = if (landscapeViewport) 46.sp else 34.sp,
+                        lineHeight = if (landscapeViewport) 54.sp else 41.sp,
+                        letterSpacing = if (landscapeViewport) (-0.7).sp else TextStyle.Default.letterSpacing,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     )
                 } else {
                     MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 30.sp,
-                        lineHeight = 38.sp,
+                        fontSize = if (landscapeViewport) 38.sp else 30.sp,
+                        lineHeight = if (landscapeViewport) 46.sp else 38.sp,
+                        letterSpacing = if (landscapeViewport) (-0.4).sp else TextStyle.Default.letterSpacing,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     )
@@ -2298,10 +2331,14 @@ internal fun LyricsPanel(
                         isActive -> 1f
                         else -> INACTIVE_SCALE
                     },
-                    animationSpec = tween(
-                        durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
-                        easing = LYRIC_EASING,
-                    ),
+                    animationSpec = if (reduceAnimation) {
+                        snap()
+                    } else {
+                        tween(
+                            durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS,
+                            easing = LYRIC_EASING,
+                        )
+                    },
                     label = "lyricScale",
                 )
                 // Apple's bloom on the line being sung. Fades in and out with
@@ -2325,10 +2362,20 @@ internal fun LyricsPanel(
                         end = if (duet && !alignEnd) DUET_LANE else 0.dp,
                     )
                     .graphicsLayer {
+                        val cascade = cascadeProgress.value
+                        val cascadeEase = if (cascade >= 1f) {
+                            1f
+                        } else {
+                            val visibleOrder = (index - cascadeFirstIndex).coerceIn(0, 7)
+                            val rowStart = visibleOrder * 0.08f
+                            val rowWindow = (1f - rowStart).coerceAtLeast(0.28f)
+                            val t = ((cascade - rowStart) / rowWindow).coerceIn(0f, 1f)
+                            CASCADE_EASING.transform(t)
+                        }
                         scaleX = scale
                         scaleY = scale
                         transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0.5f)
-                        alpha = lineAlpha
+                        alpha = lineAlpha * cascadeEase
                         // Held back against the list's own movement: the list
                         // has already taken this row part of the way, so giving
                         // back what it has not earned yet is what leaves it
@@ -2339,7 +2386,7 @@ internal fun LyricsPanel(
                         // Rows with nothing to catch up on never read the clock
                         // at all, so a handover only invalidates the handful of
                         // layers that are actually fanning out.
-                        translationY = if (staggerDelay <= 0f) {
+                        val staggerOffset = if (staggerDelay <= 0f) {
                             0f
                         } else {
                             val elapsed = since.floatValue
@@ -2352,9 +2399,14 @@ internal fun LyricsPanel(
                                 )
                                 )
                         }
+                        translationY = staggerOffset + (1f - cascadeEase) * 20.dp.toPx()
                     }
-                    .blur(blur, BlurredEdgeTreatment.Unbounded)
+                    .then(
+                        if (quantizedBlur >= 0.25.dp) Modifier.blur(quantizedBlur, BlurredEdgeTreatment.Unbounded)
+                        else Modifier,
+                    )
                     .clip(RoundedCornerShape(10.dp))
+                    .focusProperties { canFocus = false }
                     // The chosen lines are marked on the row itself rather
                     // than with a mark beside it: a lane down the side would
                     // have to be reserved for every line whether or not
@@ -2380,7 +2432,7 @@ internal fun LyricsPanel(
                             Modifier.combinedClickable(
                                 enabled = picking || isSynced,
                                 interactionSource = interaction,
-                                indication = LocalIndication.current,
+                                indication = null,
                                 onLongClick = { onPickLine(index) },
                                 onClick = {
                                     if (picking) {
@@ -2398,7 +2450,7 @@ internal fun LyricsPanel(
                             Modifier.clickable(
                                 enabled = isSynced,
                                 interactionSource = interaction,
-                                indication = LocalIndication.current,
+                                indication = null,
                             ) { onSeekToLine(line.timeMs) }
                         },
                     )
@@ -2476,7 +2528,7 @@ internal fun LyricsPanel(
                         PanelVoice(
                             line = subLine,
                             clock = clock,
-                            style = voiceStyle(subStyle, subLine.text, alignEnd, duet),
+                            style = voiceStyle(subStyle, subLine.text, alignEnd, laneLocked = true),
                             isActive = isActive,
                             sung = sung,
                             synced = isSynced,
@@ -2484,7 +2536,7 @@ internal fun LyricsPanel(
                             glowAlpha = 0f,
                             room = 0.dp,
                             alignEnd = alignEnd,
-                            laneLocked = duet,
+                            laneLocked = true,
                             rise = false,
                             // Only the rows actually in front of the reader get the
                             // particle pass. Sixty rows' worth of glyph boxes is a
@@ -2612,8 +2664,15 @@ private fun PanelVoice(
     // (see [LocalPlayerTint]). Faded across the handover rather than cut, so a
     // line warms to white as it is reached and cools as it is left. Lyrics
     // with no timing have no line being sung, and stay white throughout.
+    val panelColors = LocalLyricsPanelColors.current
+    val vibrant = !panelColors.isLight && desktopVibrantChromeEnabled(LocalPlayerChrome.current)
+    val inactiveColor = if (vibrant) {
+        if (LocalChromeSoftened.current) Color(0xFFA8A8A8) else Color(0xFFB0B0B0)
+    } else {
+        panelColors.inactive
+    }
     val color by animateColorAsState(
-        targetValue = if (isActive || !synced) LocalLyricsPanelColors.current.primary else LocalLyricsPanelColors.current.inactive,
+        targetValue = if (isActive || !synced) panelColors.primary else inactiveColor,
         label = "lyricLineColor",
     )
     if (line.isWordSynced && !browsing) {

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.cursor.handCursor
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -19,6 +20,9 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -114,12 +118,14 @@ fun ThinSlider(
     reduceAnimation: Boolean = false,
 ) {
     var dragging by remember { mutableStateOf(false) }
+    val hoverInteraction = remember { MutableInteractionSource() }
+    val hovered by hoverInteraction.collectIsHoveredAsState()
     val wavyMode = playAnimationTheme == PlayAnimationTheme.WAVY
     val height by animateDpAsState(
-        targetValue = if (dragging) activeHeight else idleHeight,
+        targetValue = if (dragging || hovered) activeHeight else idleHeight,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = 0.85f,
+            stiffness = Spring.StiffnessMedium,
         ),
         label = "sliderHeight",
     )
@@ -185,8 +191,10 @@ fun ThinSlider(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // Generous invisible touch target — the visible bar is only ~7dp.
+            // Generous invisible touch target — the visible bar is only ~4-7dp.
             .height(activeHeight + 22.dp)
+            .handCursor()
+            .hoverable(hoverInteraction)
             // One gesture loop for both taps and drags. Two separate detectors
             // — a drag one plus a tap one — meant taps never landed: the drag
             // detector took the pointer and a tap has no drag to report.
@@ -384,12 +392,12 @@ private fun DrawScope.drawTransitionWindow(
     )
 }
 
-private val WAVY_TRACK_HEIGHT = 4.dp
-private val WAVY_THUMB_IDLE_RADIUS = 5.5.dp
-private val WAVY_THUMB_ACTIVE_RADIUS = 7.dp
-private val WAVY_MAX_AMPLITUDE = 11.dp
-private val WAVY_WAVELENGTH = 104.dp
-private const val WAVY_FILL_ALPHA_SHARE = 0.85f
+private val WAVY_TRACK_HEIGHT = 4.5.dp
+private val WAVY_THUMB_IDLE_RADIUS = 6.5.dp
+private val WAVY_THUMB_ACTIVE_RADIUS = 8.dp
+private val WAVY_MAX_AMPLITUDE = 13.dp
+private val WAVY_WAVELENGTH = 128.dp
+private const val WAVY_FILL_ALPHA_SHARE = 0.72f
 
 private const val SHEEN_BAND_FRACTION = 0.34f
 

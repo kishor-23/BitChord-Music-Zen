@@ -1,14 +1,32 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSupported
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.unit.dp
+
+/** Horizontal inset reserved at the top-end of the player sheet for desktop caption/window chrome. */
+val LocalPlayerSheetTopEndInset = compositionLocalOf { 0.dp }
+
+/** Title bar height on desktop immersive mode so top-right player pills align with top-left buttons; 0.dp uses default 14.dp top padding. */
+val LocalPlayerSheetTopBarHeight = compositionLocalOf { 0.dp }
+
+/** Optional callback so a full-bleed video layout can sync auto-hiding with the desktop sheet's top controls. */
+val LocalPlayerSheetChromeVisibility = compositionLocalOf<((Boolean) -> Unit)?> { null }
 
 /**
  * Mobile BitChord's secondary-text chrome: white ink is added to the blurred
@@ -154,3 +172,38 @@ internal fun Modifier.vibrantDiscChrome(enabled: Boolean): Modifier =
             drawLayer(dodge)
         }
     }
+
+/**
+ * Uniform circular frosted-glass container for desktop player utility buttons
+ * (top sheet actions, star/more actions, and bottom corner glyphs).
+ */
+@Composable
+fun Modifier.playerGlassCircle(
+    hovered: Boolean = false,
+    active: Boolean = false,
+): Modifier {
+    val hoverT by animateFloatAsState(
+        targetValue = if (hovered) 1f else 0f,
+        animationSpec = tween(durationMillis = 140),
+        label = "playerGlassHover",
+    )
+    val activeT by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "playerGlassActive",
+    )
+    val fillBrush = Brush.verticalGradient(
+        0.0f to Color.White.copy(alpha = 0.14f + 0.06f * hoverT + 0.10f * activeT),
+        1.0f to Color.White.copy(alpha = 0.07f + 0.04f * hoverT + 0.07f * activeT),
+    )
+    val rimBrush = Brush.verticalGradient(
+        0.0f to Color.White.copy(alpha = 0.28f + 0.08f * hoverT + 0.10f * activeT),
+        0.45f to Color.White.copy(alpha = 0.10f + 0.04f * hoverT + 0.06f * activeT),
+        1.0f to Color.White.copy(alpha = 0.16f + 0.06f * hoverT + 0.06f * activeT),
+    )
+    return this
+        .clip(CircleShape)
+        .background(Color.Black.copy(alpha = 0.14f - 0.04f * activeT))
+        .background(fillBrush)
+        .border(0.5.dp, rimBrush, CircleShape)
+}

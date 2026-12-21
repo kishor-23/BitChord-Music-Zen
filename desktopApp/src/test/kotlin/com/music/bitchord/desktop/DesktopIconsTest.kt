@@ -54,6 +54,7 @@ class DesktopIconsTest {
             "Player.RepeatOne" to DesktopIcons.Player.RepeatOne,
             "Player.Infinity" to DesktopIcons.Player.Infinity,
             "Player.Queue" to DesktopIcons.Player.Queue,
+            "Player.NowPlayingDetails" to DesktopIcons.Player.NowPlayingDetails,
             "Player.QueueMusic" to DesktopIcons.Player.QueueMusic,
             "Player.Lyrics" to DesktopIcons.Player.Lyrics,
             "Player.LyricsOutline" to DesktopIcons.Player.LyricsOutline,
@@ -178,6 +179,37 @@ class DesktopIconsTest {
     }
 
     @Test
+    fun suppliedPipAndNowPlayingDetailsIconsPreserveGeometry() {
+        val pip = DesktopIcons.Window.PictureInPicture
+        val details = DesktopIcons.Player.NowPlayingDetails
+        assertNotSame(SfStyleIcons.PictureInPicture, pip)
+        assertNotSame(DesktopIcons.Status.Info, details)
+        assertEquals(2591f, pip.viewportWidth)
+        assertEquals(2095f, pip.viewportHeight)
+        assertEquals(2358f, details.viewportWidth)
+        assertEquals(1841f, details.viewportHeight)
+        for (vector in listOf(pip, details)) {
+            assertValidVector(vector.name, vector)
+            assertEquals(1, vector.root.size)
+            assertEquals(vector.viewportWidth / vector.viewportHeight,
+                vector.defaultWidth.value / vector.defaultHeight.value, 0.001f)
+        }
+    }
+
+    @Test
+    fun suppliedPerformanceSettingsIconPreservesGeometry() {
+        val performance = DesktopIcons.Settings.Performance
+        assertValidVector("Performance settings gauge", performance)
+        assertNotSame(BitChordIcons.Performance, performance)
+        assertEquals(2040f, performance.viewportWidth)
+        assertEquals(2040f, performance.viewportHeight)
+        assertEquals(24f, performance.defaultWidth.value)
+        assertEquals(24f, performance.defaultHeight.value)
+        assertEquals(1, performance.root.size)
+        assertSame(performance, DesktopIcons.Settings.Performance)
+    }
+
+    @Test
     fun navigationAndStateVariantsAreConsistent() {
         assertSame(BitChordIcons.Home, DesktopIcons.Navigation.Home)
         assertSame(BitChordIcons.TabExplore, DesktopIcons.Navigation.New)
@@ -186,8 +218,8 @@ class DesktopIconsTest {
         assertSame(BitChordIcons.TabLibrary, DesktopIcons.Navigation.Library)
 
         assertNotSame(DesktopIcons.Player.Repeat, DesktopIcons.Player.RepeatOne)
-        assertEquals(24f, DesktopIcons.Player.Repeat.viewportWidth)
-        assertEquals(24f, DesktopIcons.Player.RepeatOne.viewportWidth)
+        assertEquals(24f, DesktopIcons.Player.Repeat.defaultWidth.value)
+        assertEquals(24f, DesktopIcons.Player.RepeatOne.defaultWidth.value)
 
         assertNotSame(DesktopIcons.Player.Favorite, DesktopIcons.Player.FavoriteFilled)
         assertNotSame(DesktopIcons.Player.Like, DesktopIcons.Player.LikeFilled)

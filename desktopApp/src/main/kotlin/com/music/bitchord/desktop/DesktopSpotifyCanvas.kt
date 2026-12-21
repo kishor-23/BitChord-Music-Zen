@@ -51,7 +51,10 @@ internal object DesktopSpotifyCanvas {
 
     private data class TrackHit(val uri: String, val title: String, val artist: String, val album: String?)
 
+    private fun disabled(): Boolean = DesktopAppearanceSettings.disableSpotifyCanvas.value
+
     suspend fun search(title: String, artist: String, album: String?): DesktopCanvasArtwork? {
+        if (disabled()) return null
         val tokens = DesktopSpotifyLibraryAuth.tokens() ?: return null
         val token = tokens.bearer
         // Match upstream BitChord's working provider: Spotify's own Pathfinder search is
@@ -73,6 +76,7 @@ internal object DesktopSpotifyCanvas {
     /** A release's canvas, read off its first track — Spotify hangs Canvas off tracks, not
      * releases, so there is no album-level lookup to make directly. */
     suspend fun searchAlbum(album: String, artist: String): DesktopCanvasArtwork? {
+        if (disabled()) return null
         val tokens = DesktopSpotifyLibraryAuth.tokens() ?: return null
         val token = tokens.bearer
         val items = get(
@@ -400,10 +404,18 @@ private fun ByteArrayOutputStream.writeVarint(value: Long) {
  * by DesktopSpotifyLibraryAuth, matching the mobile v1.8.1 implementation.
  */
 internal object DesktopSpotifyToken {
+    private val cookieFlow = kotlinx.coroutines.flow.MutableStateFlow(
+        DesktopPersistence().string(KEY_SPDC).trim(),
+    )
+
+    val cookieState: kotlinx.coroutines.flow.StateFlow<String> = cookieFlow
+
     fun cookie(): String = DesktopPersistence().string(KEY_SPDC).trim()
 
     fun setCookie(value: String) {
-        DesktopPersistence().saveString(KEY_SPDC, value.trim())
+        val trimmed = value.trim()
+        DesktopPersistence().saveString(KEY_SPDC, trimmed)
+        cookieFlow.value = trimmed
     }
 
     internal const val KEY_SPDC = "spotify_spdc_token"

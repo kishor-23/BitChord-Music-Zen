@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.cursor.clickable
+import androidx.compose.foundation.clickable as plainClickable
 import com.music.bitchord.ui.icons.BitChordIcons
 
 import com.music.bitchord.ui.icons.SfStyleIcons
@@ -10,10 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
+import com.music.bitchord.ui.components.optimizedHazeEffect
 import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.data.lyrics.LyricsSource
@@ -82,7 +84,7 @@ internal fun LyricsProviderSheet(
     if (!drawerFollowsListScroll) {
         PlayerBackHandler(enabled = true, onBack = onDismiss)
         BoxWithConstraints(modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().clickable(
+            Box(Modifier.fillMaxSize().plainClickable(
                 interactionSource = remember { MutableInteractionSource() }, indication = null,
                 onClick = onDismiss,
             ))
@@ -91,19 +93,21 @@ internal fun LyricsProviderSheet(
                 Modifier.align(Alignment.BottomCenter)
                     .offset(x = if (LocalCenteredLyrics.current) maxWidth / 4 else 0.dp)
                     .padding(bottom = 42.dp)
-                    .width(280.dp).heightIn(max = 420.dp).clip(shape)
-                    .hazeEffect(hazeState) {
+                    .width(if (desktop) 224.dp else 280.dp).heightIn(max = 420.dp).clip(shape)
+                    .optimizedHazeEffect(hazeState) {
                         blurEnabled = !reduceBlur
                         blurRadius = if (desktop) DesktopMenuGlassStyle.BLUR_RADIUS_DP.dp else 30.dp
+                        noiseFactor = 0f
                         backgroundColor = Color(0xFF1C1C1E)
                         tints = listOf(HazeTint(Color(0xFF1C1C1E).copy(alpha = if (desktop) DesktopMenuGlassStyle.TINT_ALPHA else 0.62f)))
                     }
                     .border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
-                    .verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    .verticalScroll(rememberScrollState()).padding(vertical = if (desktop) 4.dp else 6.dp),
             ) {
                 sources.forEach { source ->
                     LyricsProviderMenuRow(source, source == currentSource,
                         enabled = source != currentSource && states[source] != LyricsProviderState.NOT_FOUND,
+                        compact = desktop,
                         onClick = {
                             requestedSource = source
                             onSelect(source)
@@ -147,14 +151,19 @@ private fun LyricsProviderMenuRow(
     source: LyricsSource,
     current: Boolean,
     enabled: Boolean,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     Text(
         text = if (current) "✓  ${source.label}" else source.label,
         color = Color.White.copy(alpha = if (enabled || current) 0.9f else 0.4f),
-        style = MaterialTheme.typography.bodyMedium,
+        style = if (compact) {
+            MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp, lineHeight = 16.sp)
+        } else {
+            MaterialTheme.typography.bodyMedium
+        },
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 5.dp else 8.dp),
     )
 }
 

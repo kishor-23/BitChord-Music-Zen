@@ -32,6 +32,7 @@ class DesktopThemeTest {
         assertEquals(Color(0xFF0D0D0F), DARK_PALETTE.surface)
         assertEquals(Color(0xFF0D0D0F), DARK_PALETTE.chromeSurface)
         assertEquals(Color(0xFFFA586A), DARK_PALETTE.navAccent)
+        assertEquals(Color(0xFF30D158), DARK_PALETTE.switchAccent)
         assertEquals(Color.White, DARK_PALETTE.foreground)
         assertEquals(Color.White, DARK_PALETTE.accent)
         assertEquals(Color.Black, DARK_PALETTE.onAccent)
@@ -40,7 +41,9 @@ class DesktopThemeTest {
     @Test
     fun `selected sidebar background is gray while icons and indicators stay rose`() {
         assertEquals(Color(0xFFFA586A), DARK_PALETTE.navAccent)
+        assertEquals(Color(0xFF30D158), DARK_PALETTE.switchAccent)
         assertEquals(Color(0xFFCD3659), LIGHT_PALETTE.navAccent)
+        assertEquals(Color(0xFF34C759), LIGHT_PALETTE.switchAccent)
         assertEquals(Color(0xFF2D2D2D), DARK_PALETTE.navSelectedSurface)
         assertEquals(Color(0xFFDDDDDD), LIGHT_PALETTE.navSelectedSurface)
         assertEquals(Color(0xFF0D0D0F), DARK_PALETTE.sidebarSurface)
@@ -68,6 +71,7 @@ class DesktopThemeTest {
         assertEquals(Color.Black, PITCH_BLACK_PALETTE.surface)
         assertEquals(Color.Black, PITCH_BLACK_PALETTE.chromeSurface)
         assertEquals(DARK_PALETTE.navAccent, PITCH_BLACK_PALETTE.navAccent)
+        assertEquals(DARK_PALETTE.switchAccent, PITCH_BLACK_PALETTE.switchAccent)
         assertEquals(DARK_PALETTE.floatingPlayerSurface, PITCH_BLACK_PALETTE.floatingPlayerSurface)
         assertTrue(contrastRatio(PITCH_BLACK_PALETTE.secondary, PITCH_BLACK_PALETTE.sidebarSurface) >= 4.5)
     }
@@ -84,6 +88,32 @@ class DesktopThemeTest {
         assertTrue(contrastRatio(LIGHT_PALETTE.secondary, LIGHT_PALETTE.floatingPlayerSurface) >= 4.5)
         assertNotEquals(LIGHT_PALETTE.background, LIGHT_PALETTE.floatingPlayerSurface)
         assertNotEquals(LIGHT_PALETTE.searchSurface, LIGHT_PALETTE.surfaceRaised)
+    }
+
+    @Test
+    fun `player layout previews follow effective theme and retain dark styling`() {
+        val light = playerLayoutPreviewColors(true, LIGHT_PALETTE)
+        val dark = playerLayoutPreviewColors(false, DARK_PALETTE)
+        assertEquals(LIGHT_PALETTE.cardFill, light.card)
+        assertEquals(LIGHT_PALETTE.cardInsetFill, light.frame)
+        assertNotEquals(light.card, light.selectedCard)
+        assertTrue(contrastRatio(light.label, light.card) >= 4.5)
+        assertTrue(contrastRatio(light.label, light.selectedCard) >= 4.5)
+        assertTrue(contrastRatio(light.selectedEdge, light.selectedCard) >= 3.0)
+        assertTrue(contrastRatio(light.strong, light.frame) >= 3.0)
+        assertEquals(Color(0xff212121), dark.frame)
+        assertEquals(Color(0xff383838), dark.selectedCard)
+        assertEquals(Color.White, dark.label)
+        for (osDark in listOf(false, true)) {
+            val mode = DesktopThemeMode.SYSTEM
+            assertEquals(
+                if (osDark) dark else light,
+                playerLayoutPreviewColors(
+                    !DesktopTheme.resolveDark(mode, osDark),
+                    DesktopTheme.resolvePalette(mode, osDark, false),
+                ),
+            )
+        }
     }
 
     private fun contrastRatio(foreground: Color, background: Color): Double {

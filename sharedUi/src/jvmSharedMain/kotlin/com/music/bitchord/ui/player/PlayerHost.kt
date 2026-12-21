@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.IntSize
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.listentogether.PartyMember
@@ -43,6 +44,26 @@ interface PlayerHost {
     /** Enable the current mobile player's white/additive text treatment on desktop only. */
     val mobileTextChrome: Boolean get() = false
 
+    /** Enable Apple Music-style Liquid Glass pills in the desktop fullscreen centered player. */
+    val appleLiquidGlassPlayerChrome: Boolean get() = false
+
+    /** Live reactive check for Apple Music-style Liquid Glass pills in the fullscreen player. */
+    @Composable
+    fun appleLiquidGlassPlayerChromeEnabled(): Boolean = appleLiquidGlassPlayerChrome
+
+    /**
+     * Records the player layer (artwork, gradient, video, scrolled panes) behind floating
+     * liquid glass pills so buttons refract live pixels with zero recursion.
+     */
+    @Composable
+    fun ProvidePlayerGlassBackdrop(
+        content: @Composable (captureModifier: Modifier) -> Unit,
+    ) = content(Modifier)
+
+    /** Applies the host's Liquid Glass material matching the playlist/album top bar. */
+    @Composable
+    fun playerLiquidGlassModifier(shape: Shape): Modifier = Modifier.playerGlassCircle()
+
     /** Use a desktop rather than phone label for the local/default audio route. */
     val desktopOutputLabels: Boolean get() = false
 
@@ -74,6 +95,9 @@ interface PlayerHost {
      */
     @Composable
     fun MusicVideo(videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier) = Unit
+
+    /** True when [videoId] already has a live rendered frame (e.g. kept alive in the mini player). */
+    fun isMusicVideoRendered(videoId: String): Boolean = false
 
     /** The playing music video's width over its height. */
     val musicVideoAspect: StateFlow<Float> get() = DefaultVideoAspect
@@ -177,6 +201,10 @@ private val DefaultHideStatusBar = MutableStateFlow(false)
 private val DefaultPlayAnimationTheme = MutableStateFlow(PlayAnimationTheme.DEFAULT)
 private val DefaultPlayerLayout = MutableStateFlow(PlayerLayout.CLASSIC)
 private val DefaultPlayerTheme = MutableStateFlow(PlayerTheme.DEFAULT)
+private val DefaultDisableBlendEffects = MutableStateFlow(false)
+private val DefaultHideLyricsPreview = MutableStateFlow(false)
+private val DefaultShowTotalDuration = MutableStateFlow(false)
+private val DefaultDisableSpotifyCanvas = MutableStateFlow(false)
 private val DefaultVideoAspect = MutableStateFlow(16f / 9f)
 
 /** Final calibrated desktop menu glass: fixed 47% tint and 35 dp blur.
@@ -282,7 +310,10 @@ interface PlayerSettingsSource {
     val audioQualityWifi: StateFlow<AudioQuality>
     val canvasOverCellular: StateFlow<Boolean>
     val fullBleedArtwork: StateFlow<Boolean>
+    val showTotalDuration: StateFlow<Boolean> get() = DefaultShowTotalDuration
     val hideSongStatus: StateFlow<Boolean>
+    /** Hides the lyrics preview strip on the main and mini player screens. */
+    val hideLyricsPreview: StateFlow<Boolean> get() = DefaultHideLyricsPreview
     val hideVolumeBar: StateFlow<Boolean>
     val lastPlayerScreen: StateFlow<LastPlayerScreen>
     val legacyMeshGradient: StateFlow<Boolean>
@@ -297,9 +328,11 @@ interface PlayerSettingsSource {
     val lyricsSourceOrder: StateFlow<List<LyricsSource>>
     val meteredConnection: StateFlow<Boolean?>
     val preferUsbDac: StateFlow<Boolean>
+    val disableSpotifyCanvas: StateFlow<Boolean> get() = DefaultDisableSpotifyCanvas
     val prioritizeSpotifyCanvas: StateFlow<Boolean>
     val reduceAnimation: StateFlow<Boolean>
     val reduceDynamicBlur: StateFlow<Boolean>
+    val disableBlendEffects: StateFlow<Boolean> get() = DefaultDisableBlendEffects
     val showNerdStats: StateFlow<Boolean>
     val smartAnalysis: StateFlow<SmartAnalysis>
     /**
@@ -323,8 +356,20 @@ interface PlayerSettingsSource {
     val translationLanguage: StateFlow<String>
     val versionAlignmentInProgress: StateFlow<Boolean>
 
+    /** Karaoke turned on in Settings (beta): the lyrics view offers it only then. */
+    val karaokeFeature: StateFlow<Boolean> get() = DefaultKaraokeFalse
+    /** Karaoke, for this session only (SPEC.md). */
+    val karaokeEnabled: StateFlow<Boolean> get() = DefaultKaraokeFalse
+    /** Karaoke's four levels, each 0..1, kept across launches. */
+    val karaokeMix: StateFlow<KaraokeMix> get() = DefaultKaraokeMix
+    val karaokeStatus: StateFlow<KaraokeStatus> get() = DefaultKaraokeStatus
+    /** This device can't run Karaoke: too little memory, or timed too slow for it. */
+    val karaokeUnsupported: StateFlow<Boolean> get() = DefaultKaraokeFalse
+
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
+    fun setKaraokeEnabled(on: Boolean) {}
+    fun setKaraokeLevel(stem: KaraokeStem, value: Float) {}
 }
 
 /** The player's name for the installed host's settings, read where AppSettings used to be. */
@@ -364,6 +409,8 @@ data class OutputFormatUi(
     val summary: String = "",
     /** Whether the negotiated output could carry more than 16-bit / 48 kHz. */
     val carriesHiRes: Boolean = false,
+    /** Hardware output suffix rendered in Stats for nerds (e.g. "Exclusive 44.1 kHz 24-bit (Bit-perfect)"). */
+    val hardwarePath: String = "",
 )
 
 data class PartyUi(
@@ -492,3 +539,6 @@ private val NoMixView = MutableStateFlow<MixTransitionView?>(null)
 private val NoMixProgress = MutableStateFlow(0f)
 
 private val DefaultMusicVideoEnabled = MutableStateFlow(true)
+private val DefaultKaraokeFalse = MutableStateFlow(false)
+private val DefaultKaraokeMix = MutableStateFlow(KaraokeMix())
+private val DefaultKaraokeStatus = MutableStateFlow(KaraokeStatus.Off)

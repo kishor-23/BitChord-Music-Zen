@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 /**
@@ -151,8 +152,8 @@ fun DrawScope.drawCenteredProgressTrack(
 }
 
 /**
- * Draws the played portion `[0, filledEnd]` as an organic Samsung One UI inspired filled wave
- * resting on the flat track baseline and smoothly tapering into the left cap and right thumb.
+ * Draws the played portion `[0, filledEnd]` as an organic Samsung One UI inspired fluid wave
+ * ribbon swelling smoothly around the track and tapering cleanly into the left cap and thumb.
  */
 fun DrawScope.drawWavyTrackFill(
     path: Path,
@@ -182,14 +183,23 @@ fun DrawScope.drawWavyTrackFill(
     }
 
     val span = end - half
-    val spanScale = (span / (wavelength * 0.45f)).coerceIn(0f, 1f)
+    val spanScale = (span / (wavelength * 0.42f)).coerceIn(0f, 1f)
     val effectiveAmplitude = maxAmplitude * waveAmplitude * spanScale
-    val maxTaper = (wavelength * 0.28f).coerceAtLeast(12.dp.toPx())
-    val taper = minOf(span * 0.35f, maxTaper).coerceAtLeast(1f)
+    val maxTaper = (wavelength * 0.28f).coerceAtLeast(14.dp.toPx())
+    val taper = minOf(span * 0.36f, maxTaper).coerceAtLeast(1f)
     val wavelength2 = wavelength * SECONDARY_WAVELENGTH_RATIO
-    val stepPx = 2.dp.toPx().coerceAtLeast(2f)
-    val steps = (span / stepPx).toInt().coerceIn(24, 180)
+    val stepPx = 1.dp.toPx().coerceIn(1f, 2f)
+    val steps = (span / stepPx).toInt().coerceIn(32, 260)
     val twoPi = (2.0 * PI).toFloat()
+
+    fun swellAt(x: Float): Float {
+        val envLeft = cosineTaper(((x - half) / taper).coerceIn(0f, 1f))
+        val envRight = cosineTaper(((end - x) / taper).coerceIn(0f, 1f))
+        val s1 = 0.5f + 0.5f * sin(twoPi * (x / wavelength - phase1))
+        val s2 = 0.5f + 0.5f * sin(twoPi * (x / wavelength2 - phase2) + 1.2f)
+        val wave = 0.72f * s1 + 0.28f * s2
+        return envLeft * envRight * (0.14f + 0.86f * wave)
+    }
 
     path.reset()
     path.moveTo(half, trackBottom)
@@ -201,23 +211,24 @@ fun DrawScope.drawWavyTrackFill(
     )
     for (i in 1..steps) {
         val x = half + span * (i / steps.toFloat())
-        val envLeft = smoothstep(((x - half) / taper).coerceIn(0f, 1f))
-        val envRight = smoothstep(((end - x) / taper).coerceIn(0f, 1f))
-        val s1 = 0.5f + 0.5f * sin(twoPi * (x / wavelength - phase1))
-        val s2 = 0.5f + 0.5f * sin(twoPi * (x / wavelength2 + phase2) + 1.15f)
-        val shaped = smoothstep(0.64f * s1 + 0.36f * s2)
-        val topY = trackTop - effectiveAmplitude * envLeft * envRight * shaped
+        val topY = trackTop - effectiveAmplitude * TOP_SWELL_SHARE * swellAt(x)
         path.lineTo(x, topY)
     }
-    path.lineTo(end, trackBottom)
+    for (i in steps downTo 0) {
+        val x = half + span * (i / steps.toFloat())
+        val bottomY = trackBottom + effectiveAmplitude * BOTTOM_SWELL_SHARE * swellAt(x)
+        path.lineTo(x, bottomY)
+    }
     path.close()
     drawPath(path = path, color = color)
 }
 
-private fun smoothstep(t: Float): Float = t * t * (3f - 2f * t)
+private fun cosineTaper(t: Float): Float = 0.5f - 0.5f * cos(PI.toFloat() * t)
 
-private const val WAVE_SPEED_PRIMARY = 0.38
-private const val WAVE_SPEED_SECONDARY = 0.24
-private const val SECONDARY_WAVELENGTH_RATIO = 0.618f
-private const val WAVE_SETTLE_MS = 450
+private const val TOP_SWELL_SHARE = 0.78f
+private const val BOTTOM_SWELL_SHARE = 0.22f
+private const val WAVE_SPEED_PRIMARY = 0.52
+private const val WAVE_SPEED_SECONDARY = 0.31
+private const val SECONDARY_WAVELENGTH_RATIO = 1.43f
+private const val WAVE_SETTLE_MS = 420
 private const val MAX_WAVE_FRAME_NANOS = 100_000_000L
